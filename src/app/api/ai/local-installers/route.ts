@@ -33,17 +33,34 @@ const RequestSchema = z.object({
 });
 
 const AiOutputSchema = z.object({
-  projectSummary: z.string().min(10).max(320),
+  projectSummary: z
+    .string()
+    .min(10)
+    .transform((v) => v.trim().slice(0, 360)),
   installers: z
     .array(
       z.object({
-        name: z.string().min(2).max(90),
-        url: z.string().min(8).max(500),
-        locationNote: z.string().max(80).default(""),
-        whyRelevant: z.string().max(220).default(""),
+        name: z
+          .string()
+          .min(2)
+          .transform((v) => v.trim().slice(0, 90)),
+        url: z
+          .string()
+          .min(8)
+          .transform((v) => v.trim().slice(0, 500)),
+        locationNote: z
+          .string()
+          .optional()
+          .default("")
+          .transform((v) => v.trim().slice(0, 80)),
+        whyRelevant: z
+          .string()
+          .optional()
+          .default("")
+          .transform((v) => v.trim().slice(0, 240)),
       }),
     )
-    .max(5),
+    .transform((arr) => arr.slice(0, 5)),
 });
 
 const RANK_TOOL = {

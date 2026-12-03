@@ -120,6 +120,7 @@ export function extractDomain(rawUrl: string): string | null {
 export function isBlockedDirectoryDomain(domain: string): boolean {
   const clean = domain.toLowerCase().replace(/^www\./, "");
   if (BLOCKED_SET.has(clean)) return true;
+  if (/^(best|top)[a-z0-9-]*(installers?|contractors?|companies|quotes|reviews)/i.test(clean)) return true;
   for (const blocked of BLOCKED_DIRECTORY_DOMAINS) {
     if (clean.endsWith(`.${blocked}`)) return true;
   }

@@ -38,9 +38,21 @@ const AiAuditOutputSchema = z.object({
   estimatedAnnualKwh: z.number().positive().max(150_000).nullable().optional(),
   loanAprPct: z.number().min(0).max(30).nullable().optional(),
   mentionsExpiredFederal25d: z.boolean().optional().default(false),
-  redFlags: z.array(z.string().max(260)).max(5).optional().default([]),
-  negotiationQuestions: z.array(z.string().max(260)).max(4).optional().default([]),
-  summary: z.string().max(500).optional().default(""),
+  redFlags: z
+    .array(z.string().transform((v) => v.trim().slice(0, 260)))
+    .optional()
+    .default([])
+    .transform((arr) => arr.filter(Boolean).slice(0, 5)),
+  negotiationQuestions: z
+    .array(z.string().transform((v) => v.trim().slice(0, 260)))
+    .optional()
+    .default([])
+    .transform((arr) => arr.filter(Boolean).slice(0, 4)),
+  summary: z
+    .string()
+    .optional()
+    .default("")
+    .transform((v) => v.trim().slice(0, 500)),
 });
 
 const SYSTEM_PROMPT = `You are an independent residential solar & utility bill forensic auditor for VoltPayback.
