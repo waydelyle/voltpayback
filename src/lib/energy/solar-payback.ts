@@ -38,6 +38,8 @@ export interface SolarPaybackInput {
   includeLegacy25dCredit: boolean;
   pairedWithBatterySelfConsumption: boolean;
   batteryAddOnCostUsd?: number;
+  /** Optional fixed DC system size (kW). When omitted the system is sized from usage. */
+  systemSizeKwOverride?: number;
 }
 
 export interface SolarYearPoint {
@@ -174,7 +176,11 @@ export function calculateSolarPayback(rawInput: SolarPaybackInput): SolarPayback
   // Target 95% offset in full-retail NEM states, 85% in low-export net-billing states to avoid under-compensated exports.
   const targetOffset = state.exportCreditRatio >= 0.85 ? 0.95 : 0.85;
   const rawSystemKw = (annualUsageKwh * targetOffset) / yieldPerKwYear1;
-  const recommendedSystemKw = roundTo(clamp(rawSystemKw, 2.4, 28.0), 1);
+  const sizedSystemKw =
+    rawInput.systemSizeKwOverride !== undefined && Number.isFinite(rawInput.systemSizeKwOverride)
+      ? rawInput.systemSizeKwOverride
+      : rawSystemKw;
+  const recommendedSystemKw = roundTo(clamp(sizedSystemKw, 2.4, 28.0), 1);
   const panelCount = Math.max(6, Math.round((recommendedSystemKw * 1000) / PANEL_WATTAGE));
   const actualSystemKw = roundTo((panelCount * PANEL_WATTAGE) / 1000, 2);
   const year1ProductionKwh = Math.round(actualSystemKw * yieldPerKwYear1);

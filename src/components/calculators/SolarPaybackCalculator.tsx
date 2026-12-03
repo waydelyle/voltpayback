@@ -6,6 +6,8 @@ import { SolarCashFlowChart } from "@/components/charts/SolarCashFlowChart";
 import { LocalInstallerFinder } from "@/components/LocalInstallerFinder";
 import { SolarQuoteAuditWidget } from "@/components/SolarQuoteAuditWidget";
 import { rangeStyle } from "@/components/ui/range";
+import { useWebMcpTools } from "@/hooks/useWebMcpTools";
+import { solarPaybackWebMcpTools } from "@/lib/webmcp/solar-payback-tool";
 import { ALL_STATES, FEED_METADATA, getStateBenchmark } from "@/lib/energy/benchmarks";
 import {
   buildDefaultSolarInput,
@@ -20,6 +22,7 @@ import {
 } from "@/lib/energy/solar-payback";
 
 export function SolarPaybackCalculator() {
+  useWebMcpTools(solarPaybackWebMcpTools);
   const [input, setInput] = useState<SolarPaybackInput>(() => buildDefaultSolarInput("CA"));
   const [copied, setCopied] = useState(false);
   const [printedOn, setPrintedOn] = useState("");
