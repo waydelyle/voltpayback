@@ -254,7 +254,7 @@ export async function POST(request: Request) {
       {
         model,
         max_tokens: 1500,
-        // NEVER send thinking: { type: "disabled" } to claude-sonnet-5-5; use "between_tools" + low effort.
+        // Sonnet 5.5 keeps thinking on ("between_tools" + low effort); only Haiku runs with it off.
         thinking: model === "claude-sonnet-5-5" ? { type: "between_tools" } : { type: "disabled" },
         output_config: { effort: "low" },
         system: SYSTEM_PROMPT,
