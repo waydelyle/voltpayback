@@ -1,15 +1,18 @@
 "use client";
 
-import { AlertTriangle, Check, Copy, Info, Printer, Share2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ArrowRight, BatteryCharging, Check, Copy, Info, Printer, Share2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SolarCashFlowChart } from "@/components/charts/SolarCashFlowChart";
 import { LocalInstallerFinder } from "@/components/LocalInstallerFinder";
+import { ProvenanceChip } from "@/components/ProvenanceChip";
 import { SolarQuoteAuditWidget } from "@/components/SolarQuoteAuditWidget";
 import { rangeStyle } from "@/components/ui/range";
 import { useWebMcpTools } from "@/hooks/useWebMcpTools";
-import { solarPaybackWebMcpTools } from "@/lib/webmcp/solar-payback-tool";
+import { DEFAULT_BACKUP_LOADS, deriveStateTouRates } from "@/lib/energy/battery-backup";
 import { ALL_STATES, FEED_METADATA, getStateBenchmark } from "@/lib/energy/benchmarks";
 import {
+  applyAuditedQuoteToSolarInput,
+  applySolarHandoffParams,
   buildDefaultSolarInput,
   calculateSolarPayback,
   DEFAULT_BATTERY_ADDON_USD,
@@ -20,48 +23,231 @@ import {
   type RoofCondition,
   type SolarPaybackInput,
 } from "@/lib/energy/solar-payback";
+import {
+  clearHandoffHash,
+  clearVpJob,
+  handoffHref,
+  readHandoffParams,
+  readVpJob,
+  saveSolarJobSnapshot,
+  type SavedAuditedQuote,
+  type SavedBatterySnapshot,
+} from "@/lib/job";
+import type { SolarQuoteAuditResult } from "@/lib/quote-audit";
+import { solarPaybackWebMcpTools } from "@/lib/webmcp/solar-payback-tool";
+
+interface ProvenanceBanner {
+  message: string;
+  actionLabel: string;
+  tone: "amber" | "emerald";
+  onAction: () => void;
+}
 
 export function SolarPaybackCalculator() {
   useWebMcpTools(solarPaybackWebMcpTools);
   const [input, setInput] = useState<SolarPaybackInput>(() => buildDefaultSolarInput("CA"));
   const [copied, setCopied] = useState(false);
   const [printedOn, setPrintedOn] = useState("");
+  const [provenance, setProvenance] = useState<ProvenanceBanner | null>(null);
+  const [savedBattery, setSavedBattery] = useState<SavedBatterySnapshot | null>(null);
+  const [savedAudit, setSavedAudit] = useState<SavedAuditedQuote | null>(null);
+  const userEditedRef = useRef(false);
+  const studioTopRef = useRef<HTMLDivElement | null>(null);
 
-  // Hydrate shareable URL query state asynchronously after hydration to preserve SSR parity
+  const result = useMemo(() => calculateSolarPayback(input), [input]);
+
+  function updateInput(updater: (prev: SolarPaybackInput) => SolarPaybackInput) {
+    userEditedRef.current = true;
+    setInput(updater);
+  }
+
+  function persistSolarSnapshot(nextInput: SolarPaybackInput, nextResult = calculateSolarPayback(nextInput)) {
+    saveSolarJobSnapshot(nextInput, {
+      stateCode: nextResult.state.code,
+      stateName: nextResult.state.name,
+      recommendedSystemKw: nextResult.recommendedSystemKw,
+      annualUsageKwh: nextResult.annualUsageKwh,
+      wholeHomeDailyKwh: Math.max(8, Math.round(nextResult.annualUsageKwh / 365)),
+      utilityRateCentsKwh: nextResult.effectiveInputs.utilityRateCentsKwh,
+      netMeteringTier: nextResult.state.netMeteringTier,
+      paybackYears: nextResult.paybackYears,
+      netSavings25YrUsd: nextResult.netSavings25YrUsd,
+    });
+  }
+
+  // Hydrate fragment handoff, shareable URL query state, or vp_job_v1 profile strictly post-mount (SSR parity intact)
   useEffect(() => {
-    const syncFromUrl = () => {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has("st") || params.has("bill") || params.has("kwh") || params.has("fin")) {
-        setInput(parseSolarInputFromParams(params));
+    const syncFromUrlOrJob = () => {
+      const job = readVpJob();
+      setSavedBattery(job?.battery ?? null);
+      setSavedAudit(job?.auditedQuote ?? null);
+
+      const handoff = readHandoffParams();
+      if (handoff?.source === "hash") {
+        const { params } = handoff;
+        const from = params.get("from");
+        const hashState = params.get("st");
+        const baseInput =
+          job?.solarInput ?? buildDefaultSolarInput(hashState || job?.homeProfile?.stateCode || "CA");
+        const nextInput = applySolarHandoffParams(baseInput, params);
+        const st = getStateBenchmark(nextInput.stateCode);
+        setInput(nextInput);
+        userEditedRef.current = true;
+        persistSolarSnapshot(nextInput);
+
+        let message = `Applied ${st.name} (${st.code}) handoff inputs.`;
+        if (from === "battery" || params.has("bat")) {
+          const kwhLabel = nextInput.batteryNameplateKwh ? `${nextInput.batteryNameplateKwh} kWh ` : "";
+          const costLabel = `$${(nextInput.batteryAddOnCostUsd ?? DEFAULT_BATTERY_ADDON_USD).toLocaleString("en-US")}`;
+          const multiUnitNote =
+            (nextInput.batteryNameplateKwh ?? 13.5) > 13.5 && st.exportCreditRatio < 0.99
+              ? " (models 78% self-consumption with full battery hardware cost)"
+              : "";
+          message = `Applied ${kwhLabel}battery (${costLabel}) from Battery Backup${multiUnitNote}.`;
+        } else if (from === "ev" && nextInput.plannedLoadKwh) {
+          message = `Added +${nextInput.plannedLoadKwh.toLocaleString("en-US")} kWh/yr EV charging load to your ${st.code} solar model.`;
+        } else if (from === "heat-pump" && nextInput.plannedLoadKwh) {
+          message = `Added +${nextInput.plannedLoadKwh.toLocaleString("en-US")} kWh/yr heat pump load to your ${st.code} solar model.`;
+        }
+
+        setProvenance({
+          message,
+          actionLabel: "Undo",
+          tone: "emerald",
+          onAction: () => {
+            setInput(baseInput);
+            persistSolarSnapshot(baseInput);
+            setProvenance(null);
+          },
+        });
+        clearHandoffHash();
+        return;
+      }
+
+      if (handoff?.source === "search") {
+        const { params } = handoff;
+        if (
+          params.has("st") ||
+          params.has("bill") ||
+          params.has("kwh") ||
+          params.has("fin") ||
+          params.has("kw") ||
+          params.has("bat") ||
+          params.has("add")
+        ) {
+          setInput(parseSolarInputFromParams(params));
+          return;
+        }
+      }
+
+      if (job?.solarInput && (!job.homeProfile || job.homeProfile.stateCode === job.solarInput.stateCode)) {
+        const restored = job.solarInput;
+        const st = getStateBenchmark(restored.stateCode);
+        setInput(restored);
+        setProvenance({
+          message: `Restored your saved ${st.name} (${st.code}) solar scenario.`,
+          actionLabel: "Reset to defaults",
+          tone: "emerald",
+          onAction: () => {
+            clearVpJob();
+            setSavedBattery(null);
+            setSavedAudit(null);
+            userEditedRef.current = false;
+            setInput(buildDefaultSolarInput("CA"));
+            setProvenance(null);
+          },
+        });
+      } else if (job?.homeProfile && job.homeProfile.stateCode !== "CA") {
+        const st = getStateBenchmark(job.homeProfile.stateCode);
+        setInput(buildDefaultSolarInput(st.code));
+        setProvenance({
+          message: `Using ${st.name} (${st.code}) from your saved home profile.`,
+          actionLabel: "Reset to CA",
+          tone: "emerald",
+          onAction: () => {
+            clearVpJob();
+            setSavedBattery(null);
+            setSavedAudit(null);
+            userEditedRef.current = false;
+            setInput(buildDefaultSolarInput("CA"));
+            setProvenance(null);
+          },
+        });
       }
     };
+
     const stampPrintDate = () =>
       setPrintedOn(
         new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }),
       );
+
     const timer = window.setTimeout(() => {
-      syncFromUrl();
+      syncFromUrlOrJob();
       stampPrintDate();
     }, 0);
-    window.addEventListener("popstate", syncFromUrl);
+    window.addEventListener("popstate", syncFromUrlOrJob);
+    window.addEventListener("hashchange", syncFromUrlOrJob);
     window.addEventListener("beforeprint", stampPrintDate);
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("popstate", syncFromUrl);
+      window.removeEventListener("popstate", syncFromUrlOrJob);
+      window.removeEventListener("hashchange", syncFromUrlOrJob);
       window.removeEventListener("beforeprint", stampPrintDate);
     };
   }, []);
 
-  const result = useMemo(() => calculateSolarPayback(input), [input]);
+  // Persist user-edited solar state to vp_job_v1 (never writes SSR defaults on untouched page load)
+  useEffect(() => {
+    if (!userEditedRef.current) return;
+    const timer = window.setTimeout(() => {
+      persistSolarSnapshot(input, result);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [input, result]);
 
   function handleStateChange(newCode: string) {
     const st = getStateBenchmark(newCode);
-    setInput((prev) => ({
+    updateInput((prev) => ({
       ...prev,
       stateCode: st.code,
       cashPricePerWatt: st.benchmarkCashPricePerWatt,
       utilityRateCentsKwh: st.electricityCentsKwh,
     }));
+  }
+
+  function handleApplyAudit(audit: SolarQuoteAuditResult) {
+    const previousInput = input;
+    const nextInput = applyAuditedQuoteToSolarInput(previousInput, audit);
+    userEditedRef.current = true;
+    setInput(nextInput);
+    persistSolarSnapshot(nextInput);
+    const updatedJob = readVpJob();
+    if (updatedJob?.auditedQuote) {
+      setSavedAudit(updatedJob.auditedQuote);
+    }
+
+    const parts: string[] = [];
+    if (audit.extracted.systemSizeKw !== null) parts.push(`${audit.extracted.systemSizeKw} kW`);
+    if (audit.extracted.pricePerWattUsd !== null) parts.push(`$${audit.extracted.pricePerWattUsd.toFixed(2)}/W`);
+    if (audit.extracted.estimatedDealerFeePct !== null && audit.extracted.estimatedDealerFeePct > 0) {
+      parts.push(`${audit.extracted.estimatedDealerFeePct}% dealer fee`);
+    }
+    setProvenance({
+      message: `Loaded audited ${audit.stateCode} quote (${parts.join(" · ") || "extracted terms"}) into payback model.`,
+      actionLabel: "Undo",
+      tone: "amber",
+      onAction: () => {
+        setInput(previousInput);
+        persistSolarSnapshot(previousInput);
+        setProvenance(null);
+      },
+    });
+    studioTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function handleAuditComplete() {
+    const job = readVpJob();
+    setSavedAudit(job?.auditedQuote ?? null);
   }
 
   async function handleCopyShareUrl() {
@@ -77,6 +263,23 @@ export function SolarPaybackCalculator() {
     }
   }
 
+  const stateTou = deriveStateTouRates(input.stateCode, input.utilityRateCentsKwh);
+  const wholeHomeDailyKwh = Math.max(8, Math.round(result.annualUsageKwh / 365));
+  const batteryHandoffHref = handoffHref(
+    "/battery-backup-calculator",
+    {
+      st: input.stateCode,
+      skw: result.recommendedSystemKw,
+      dkwh: wholeHomeDailyKwh,
+      peak: stateTou.peakCents,
+      off: stateTou.offPeakCents,
+    },
+    "solar",
+  );
+
+  const batteryDisplayKwh = input.batteryNameplateKwh ?? savedBattery?.recommendedNameplateKwh ?? 13.5;
+  const isFullRetailNem = result.state.exportCreditRatio >= 0.99;
+
   const financingLabel =
     input.financingMode === "solar-loan"
       ? "Solar loan"
@@ -89,12 +292,18 @@ export function SolarPaybackCalculator() {
       label: "Electric usage",
       value:
         input.usageMode === "monthly-bill"
-          ? `${Math.round(eff.monthlyElectricBillUsd)}/mo bill`
+          ? `$${Math.round(eff.monthlyElectricBillUsd)}/mo bill`
           : `${eff.annualKwhOverride.toLocaleString("en-US")} kWh/yr`,
     },
+    ...(input.plannedLoadKwh && input.plannedLoadKwh > 0
+      ? [{ label: "Planned load adder", value: `+${input.plannedLoadKwh.toLocaleString("en-US")} kWh/yr` }]
+      : []),
+    ...(input.systemSizeKwOverride !== undefined
+      ? [{ label: "Quoted system size", value: `${input.systemSizeKwOverride} kW DC (fixed)` }]
+      : []),
     { label: "Utility rate", value: `${eff.utilityRateCentsKwh}¢/kWh` },
     { label: "Rate inflation", value: `${eff.utilityInflationPct.toFixed(1)}%/yr` },
-    { label: "Cash quote", value: `${eff.cashPricePerWatt}/W DC` },
+    { label: "Cash quote", value: `$${eff.cashPricePerWatt}/W DC` },
     { label: "Roof factor", value: `${Math.round((ROOF_FACTORS[input.roofCondition]?.multiplier ?? 1) * 100)}%` },
     { label: "Peak sun hours", value: `${result.state.peakSunHours} PSH` },
     { label: "Financing", value: financingLabel },
@@ -103,7 +312,7 @@ export function SolarPaybackCalculator() {
           { label: "Loan terms", value: `${eff.loanAprPct}% APR · ${eff.loanTermYears} yr` },
           {
             label: "Dealer fee",
-            value: `${eff.dealerFeePct}% (+${result.dealerFeeTrapUsd.toLocaleString("en-US")})`,
+            value: `${eff.dealerFeePct}% (+$${result.dealerFeeTrapUsd.toLocaleString("en-US")})`,
           },
         ]
       : input.financingMode === "tpo-lease"
@@ -112,18 +321,22 @@ export function SolarPaybackCalculator() {
             { label: "Escalator", value: `${eff.tpoAnnualEscalatorPct}%/yr` },
           ]
         : []),
-    { label: "Extra rebate", value: `${eff.extraStateUtilityRebateUsd.toLocaleString("en-US")}` },
+    { label: "Extra rebate", value: `$${eff.extraStateUtilityRebateUsd.toLocaleString("en-US")}` },
     {
-      label: "Battery load-shift",
+      label: "Paired battery",
       value: input.pairedWithBatterySelfConsumption
-        ? `Yes (78%, +${result.batteryAddOnCostUsd.toLocaleString("en-US")})`
+        ? `${batteryDisplayKwh} kWh (+$${result.batteryAddOnCostUsd.toLocaleString("en-US")})`
         : "No (solar-only)",
     },
     { label: "Legacy 25D compare", value: input.includeLegacy25dCredit ? "On (2025 basis)" : "Off — expired" },
   ];
 
+  const backedUpLoadLabels = savedBattery
+    ? DEFAULT_BACKUP_LOADS.filter((l) => savedBattery.selectedLoadIds.includes(l.id)).map((l) => l.label)
+    : [];
+
   return (
-    <div className="print-sheet">
+    <div ref={studioTopRef} className="print-sheet">
       {/* Print-only Architectural Audit Sheet Header */}
       <div className="hidden print-only mb-4">
         <div className="flex items-end justify-between gap-6 border-b-2 border-[#14181f] pb-2.5">
@@ -132,7 +345,9 @@ export function SolarPaybackCalculator() {
               VoltPayback · Independent Home Energy Modeling
             </div>
             <div className="mt-1 font-display text-[22px] font-bold leading-tight tracking-[-0.02em]">
-              Solar Proposal Audit Sheet
+              {savedBattery || input.pairedWithBatterySelfConsumption
+                ? "Solar + Storage Proposal Audit Sheet"
+                : "Solar Proposal Audit Sheet"}
             </div>
           </div>
           <div className="text-right font-mono text-[9.5px] leading-relaxed text-[#47505e]">
@@ -166,6 +381,16 @@ export function SolarPaybackCalculator() {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Controls Column */}
         <div className="no-print min-w-0 space-y-6 vp-card p-5 sm:p-6 lg:col-span-5 lg:self-start">
+          {provenance && (
+            <ProvenanceChip
+              message={provenance.message}
+              actionLabel={provenance.actionLabel}
+              tone={provenance.tone}
+              onAction={provenance.onAction}
+              onDismiss={() => setProvenance(null)}
+            />
+          )}
+
           <div className="flex items-center justify-between gap-3 border-b border-[#14181f] pb-3">
             <h2 className="flex items-center gap-2.5 font-display text-base font-bold tracking-[-0.01em] text-[#14181f]">
               <span className="font-mono text-[11px] font-semibold text-[#b45309]">01</span>
@@ -203,14 +428,14 @@ export function SolarPaybackCalculator() {
                 <button
                   type="button"
                   aria-pressed={input.usageMode === "monthly-bill"}
-                  onClick={() => setInput((p) => ({ ...p, usageMode: "monthly-bill" }))}
+                  onClick={() => updateInput((p) => ({ ...p, usageMode: "monthly-bill" }))}
                 >
                   $/Month
                 </button>
                 <button
                   type="button"
                   aria-pressed={input.usageMode === "annual-kwh"}
-                  onClick={() => setInput((p) => ({ ...p, usageMode: "annual-kwh" }))}
+                  onClick={() => updateInput((p) => ({ ...p, usageMode: "annual-kwh" }))}
                 >
                   kWh/Year
                 </button>
@@ -230,7 +455,7 @@ export function SolarPaybackCalculator() {
                   max={800}
                   step={10}
                   value={input.monthlyElectricBillUsd}
-                  onChange={(e) => setInput((p) => ({ ...p, monthlyElectricBillUsd: Number(e.target.value) }))}
+                  onChange={(e) => updateInput((p) => ({ ...p, monthlyElectricBillUsd: Number(e.target.value) }))}
                   style={rangeStyle(input.monthlyElectricBillUsd, 60, 800)}
                 />
               </div>
@@ -244,12 +469,57 @@ export function SolarPaybackCalculator() {
                   max={60000}
                   step={250}
                   value={input.annualKwhOverride}
-                  onChange={(e) => setInput((p) => ({ ...p, annualKwhOverride: Number(e.target.value) }))}
+                  onChange={(e) => updateInput((p) => ({ ...p, annualKwhOverride: Number(e.target.value) }))}
                   className="vp-field px-3 font-mono-num text-sm"
                 />
               </div>
             )}
+
+            {input.plannedLoadKwh !== undefined && input.plannedLoadKwh > 0 && (
+              <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-[#b8ddd8] bg-[#f0fdfa] px-3 py-1.5 text-xs text-[#115e59]">
+                <span className="font-mono-num font-medium">
+                  +{input.plannedLoadKwh.toLocaleString("en-US")} kWh/yr planned load included
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateInput((p) => ({ ...p, plannedLoadKwh: undefined }))}
+                  className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold underline underline-offset-2"
+                >
+                  <X className="h-3 w-3" />
+                  Remove
+                </button>
+              </div>
+            )}
           </div>
+
+          {input.systemSizeKwOverride !== undefined && (
+            <div className="rounded-lg border border-[#f3d199] bg-[#fffbeb] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="fixed-system-kw" className="vp-label text-[#78350f]">
+                  Quoted System Size Override (kW DC)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => updateInput((p) => ({ ...p, systemSizeKwOverride: undefined }))}
+                  className="font-mono text-[11px] font-semibold text-[#92400e] underline underline-offset-2"
+                >
+                  Auto-size from usage
+                </button>
+              </div>
+              <input
+                id="fixed-system-kw"
+                type="number"
+                step={0.1}
+                min={2.4}
+                max={28}
+                value={input.systemSizeKwOverride}
+                onChange={(e) =>
+                  updateInput((p) => ({ ...p, systemSizeKwOverride: Number(e.target.value) }))
+                }
+                className="mt-1.5 vp-field bg-white px-3 font-mono-num text-sm"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-2 items-end gap-3">
             <div>
@@ -263,7 +533,7 @@ export function SolarPaybackCalculator() {
                 min={6}
                 max={75}
                 value={input.utilityRateCentsKwh}
-                onChange={(e) => setInput((p) => ({ ...p, utilityRateCentsKwh: Number(e.target.value) }))}
+                onChange={(e) => updateInput((p) => ({ ...p, utilityRateCentsKwh: Number(e.target.value) }))}
                 className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
@@ -278,7 +548,7 @@ export function SolarPaybackCalculator() {
                 min={1.8}
                 max={6.5}
                 value={input.cashPricePerWatt}
-                onChange={(e) => setInput((p) => ({ ...p, cashPricePerWatt: Number(e.target.value) }))}
+                onChange={(e) => updateInput((p) => ({ ...p, cashPricePerWatt: Number(e.target.value) }))}
                 className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
@@ -291,7 +561,7 @@ export function SolarPaybackCalculator() {
             <select
               id="roof-cond"
               value={input.roofCondition}
-              onChange={(e) => setInput((p) => ({ ...p, roofCondition: e.target.value as RoofCondition }))}
+              onChange={(e) => updateInput((p) => ({ ...p, roofCondition: e.target.value as RoofCondition }))}
               className="mt-1.5 vp-field px-3 text-sm"
             >
               {Object.entries(ROOF_FACTORS).map(([key, item]) => (
@@ -302,110 +572,108 @@ export function SolarPaybackCalculator() {
             </select>
           </div>
 
-          <div>
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="vp-label">Utility Rate Inflation</span>
-              <span className="font-mono-num text-sm font-bold text-[#14181f]">{input.utilityInflationPct.toFixed(1)}%/yr</span>
+          {/* Financing & Dealer Fee Section */}
+          <div className="space-y-4 border-t border-[#dfd9cc] pt-5">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="flex items-center gap-2.5 font-display text-base font-bold tracking-[-0.01em] text-[#14181f]">
+                <span className="font-mono text-[11px] font-semibold text-[#b45309]">02</span>
+                Financing &amp; Dealer Fee
+              </h2>
+              <span className="vp-eyebrow text-[10px]">2026 Rules</span>
             </div>
-            <input
-              aria-label="Utility Rate Inflation Percent"
-              type="range"
-              min={2}
-              max={6}
-              step={0.5}
-              value={input.utilityInflationPct}
-              onChange={(e) => setInput((p) => ({ ...p, utilityInflationPct: Number(e.target.value) }))}
-              style={rangeStyle(input.utilityInflationPct, 2, 6)}
-            />
-          </div>
 
-          {/* Financing & Dealer-Fee Trap */}
-          <div className="pt-1">
-            <h2 className="flex items-center gap-2.5 border-b border-[#14181f] pb-3 font-display text-base font-bold tracking-[-0.01em] text-[#14181f]">
-              <span className="font-mono text-[11px] font-semibold text-[#b45309]">02</span>
-              Payment &amp; Dealer-Fee Trap Detector
-            </h2>
-            <div className="mt-4 grid grid-cols-3 gap-2" role="group" aria-label="Financing mode">
+            <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: "cash", label: "Cash" },
-                  { id: "solar-loan", label: "Solar Loan" },
-                  { id: "tpo-lease", label: "Lease / PPA" },
-                ] as Array<{ id: FinancingMode; label: string }>
-              ).map((mode) => (
-                <button
-                  key={mode.id}
-                  type="button"
-                  aria-pressed={input.financingMode === mode.id}
-                  onClick={() => setInput((p) => ({ ...p, financingMode: mode.id }))}
-                  className={`vp-choice rounded-lg border px-1 text-xs font-semibold ${
-                    input.financingMode === mode.id
-                      ? "border-[#14181f] bg-[#14181f] text-white shadow-[inset_0_-2px_0_#d97706]"
-                      : "border-[#dfd9cc] bg-[#f7f5f0] text-[#3e4652] hover:border-[#c7beab] hover:bg-white"
-                  }`}
-                >
-                  {mode.label}
-                </button>
-              ))}
+                  { id: "cash", label: "Cash", sub: "Best ROI" },
+                  { id: "solar-loan", label: "Solar Loan", sub: "Dealer-fee check" },
+                  { id: "tpo-lease", label: "Lease / PPA", sub: "48E TPO" },
+                ] as Array<{ id: FinancingMode; label: string; sub: string }>
+              ).map((mode) => {
+                const active = input.financingMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => updateInput((p) => ({ ...p, financingMode: mode.id }))}
+                    className={`vp-choice rounded-lg border px-2 py-2 text-center ${
+                      active
+                        ? "border-[#14181f] bg-[#14181f] text-white"
+                        : "border-[#dfd9cc] bg-[#f7f5f0] text-[#2c333d] hover:border-[#b9b2a2]"
+                    }`}
+                  >
+                    <div className="text-xs font-semibold leading-tight">{mode.label}</div>
+                    <div className={`mt-0.5 text-[10px] leading-tight ${active ? "text-[#f59e0b]" : "text-[#646e7d]"}`}>
+                      {mode.sub}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
             {input.financingMode === "solar-loan" && (
-              <div className="mt-3 space-y-3 rounded-lg border border-[#fecaca] border-l-[3px] border-l-[#b91c1c] bg-[#fef7f5] p-3.5">
+              <div className="space-y-3 rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] p-3.5">
                 <div className="grid grid-cols-2 items-end gap-3">
                   <div>
-                    <label htmlFor="loan-apr" className="vp-label text-[#7f1d1d]">
+                    <label htmlFor="loan-apr" className="vp-label">
                       Loan APR (%)
                     </label>
                     <input
                       id="loan-apr"
                       type="number"
-                      step={0.25}
-                      min={0.99}
-                      max={15}
+                      step={0.1}
+                      min={0}
+                      max={18}
                       value={input.loanAprPct}
-                      onChange={(e) => setInput((p) => ({ ...p, loanAprPct: Number(e.target.value) }))}
+                      onChange={(e) => updateInput((p) => ({ ...p, loanAprPct: Number(e.target.value) }))}
                       className="mt-1.5 vp-field bg-white px-3 font-mono-num text-sm"
                     />
                   </div>
                   <div>
-                    <label htmlFor="loan-term" className="vp-label text-[#7f1d1d]">
+                    <label htmlFor="loan-term" className="vp-label">
                       Term (Years)
                     </label>
                     <select
                       id="loan-term"
                       value={input.loanTermYears}
-                      onChange={(e) => setInput((p) => ({ ...p, loanTermYears: Number(e.target.value) }))}
+                      onChange={(e) => updateInput((p) => ({ ...p, loanTermYears: Number(e.target.value) }))}
                       className="mt-1.5 vp-field bg-white px-3 font-mono-num text-sm"
                     >
-                      {[10, 12, 15, 20, 25].map((yr) => (
-                        <option key={yr} value={yr}>{yr} years</option>
+                      {[10, 12, 15, 20, 25].map((y) => (
+                        <option key={y} value={y}>
+                          {y} years
+                        </option>
                       ))}
                     </select>
                   </div>
                 </div>
                 <div>
-                  <div className="flex items-baseline justify-between gap-3 text-[#7f1d1d]">
-                    <span className="vp-label text-[#7f1d1d]">Hidden Dealer Fee Markup</span>
-                    <span className="shrink-0 whitespace-nowrap font-mono-num text-sm font-bold text-[#b91c1c]">
-                      {input.dealerFeePct}% (+${result.dealerFeeTrapUsd.toLocaleString("en-US")})
-                    </span>
+                  <div className="flex items-baseline justify-between gap-3 text-xs">
+                    <span className="font-semibold text-[#14181f]">Hidden Origination / Dealer Fee</span>
+                    <span className="font-mono-num text-sm font-bold text-[#b45309]">{input.dealerFeePct}%</span>
                   </div>
                   <input
                     aria-label="Solar Loan Dealer Fee Percent"
                     type="range"
                     min={0}
-                    max={35}
+                    max={38}
                     step={1}
                     value={input.dealerFeePct}
-                    onChange={(e) => setInput((p) => ({ ...p, dealerFeePct: Number(e.target.value) }))}
-                    style={rangeStyle(input.dealerFeePct, 0, 35, "#b91c1c")}
+                    onChange={(e) => updateInput((p) => ({ ...p, dealerFeePct: Number(e.target.value) }))}
+                    style={rangeStyle(input.dealerFeePct, 0, 38, "#b91c1c")}
                   />
+                  <div className="flex justify-between font-mono text-[10px] text-[#646e7d]">
+                    <span>0% (Credit Union)</span>
+                    <span>15–25% (Typical)</span>
+                    <span>38% (Low-APR trap)</span>
+                  </div>
                 </div>
               </div>
             )}
 
             {input.financingMode === "tpo-lease" && (
-              <div className="mt-3 grid grid-cols-2 items-end gap-3 rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] p-3">
+              <div className="grid grid-cols-2 items-end gap-3 rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] p-3.5">
                 <div>
                   <label htmlFor="tpo-disc" className="vp-label">
                     Yr-1 Utility Discount (%)
@@ -416,7 +684,7 @@ export function SolarPaybackCalculator() {
                     min={5}
                     max={35}
                     value={input.tpoInitialDiscountPct}
-                    onChange={(e) => setInput((p) => ({ ...p, tpoInitialDiscountPct: Number(e.target.value) }))}
+                    onChange={(e) => updateInput((p) => ({ ...p, tpoInitialDiscountPct: Number(e.target.value) }))}
                     className="mt-1.5 vp-field bg-white px-3 font-mono-num text-sm"
                   />
                 </div>
@@ -431,7 +699,7 @@ export function SolarPaybackCalculator() {
                     min={0}
                     max={5}
                     value={input.tpoAnnualEscalatorPct}
-                    onChange={(e) => setInput((p) => ({ ...p, tpoAnnualEscalatorPct: Number(e.target.value) }))}
+                    onChange={(e) => updateInput((p) => ({ ...p, tpoAnnualEscalatorPct: Number(e.target.value) }))}
                     className="mt-1.5 vp-field bg-white px-3 font-mono-num text-sm"
                   />
                 </div>
@@ -439,7 +707,7 @@ export function SolarPaybackCalculator() {
             )}
           </div>
 
-          {/* 2026 Incentives & Self-Consumption */}
+          {/* 2026 Incentives & Battery Storage Pairing (All 50 States) */}
           <div className="space-y-3 border-t border-[#dfd9cc] pt-5">
             <div>
               <label htmlFor="extra-rebate" className="vp-label">
@@ -452,59 +720,69 @@ export function SolarPaybackCalculator() {
                 max={30000}
                 step={250}
                 value={input.extraStateUtilityRebateUsd}
-                onChange={(e) => setInput((p) => ({ ...p, extraStateUtilityRebateUsd: Number(e.target.value) }))}
+                onChange={(e) => updateInput((p) => ({ ...p, extraStateUtilityRebateUsd: Number(e.target.value) }))}
                 className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
 
-            {result.state.exportCreditRatio < 0.99 && (
-              <div className="space-y-2.5">
-                <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] p-3 text-xs leading-relaxed text-[#2c333d] transition-colors hover:border-[#c7beab] has-[:checked]:border-[#14181f] has-[:checked]:bg-white">
-                  <input
-                    type="checkbox"
-                    checked={input.pairedWithBatterySelfConsumption}
-                    onChange={(e) =>
-                      setInput((p) => ({ ...p, pairedWithBatterySelfConsumption: e.target.checked }))
-                    }
-                    className="mt-0.5 h-4 w-4 accent-[#0f766e]"
-                  />
-                  <span>
-                    <strong className="text-[#14181f]">
-                      Add 13.5 kWh Battery (+${(input.batteryAddOnCostUsd ?? DEFAULT_BATTERY_ADDON_USD).toLocaleString("en-US")})
-                    </strong>
-                    <span className="mt-0.5 block text-[#646e7d]">
-                      Includes battery hardware cost &amp; Year-13 reserve; raises {result.state.code}{" "}
-                      self-consumption from 42% to 78% ({result.effectiveBlendedRateCents}¢/kWh blended).
-                    </span>
+            <div className="space-y-2.5">
+              <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] p-3 text-xs leading-relaxed text-[#2c333d] transition-colors hover:border-[#c7beab] has-[:checked]:border-[#14181f] has-[:checked]:bg-white">
+                <input
+                  type="checkbox"
+                  checked={input.pairedWithBatterySelfConsumption}
+                  onChange={(e) =>
+                    updateInput((p) => ({ ...p, pairedWithBatterySelfConsumption: e.target.checked }))
+                  }
+                  className="mt-0.5 h-4 w-4 accent-[#0f766e]"
+                />
+                <span>
+                  <strong className="text-[#14181f]">
+                    {isFullRetailNem
+                      ? `Include ${batteryDisplayKwh} kWh Backup Battery (+$${(input.batteryAddOnCostUsd ?? DEFAULT_BATTERY_ADDON_USD).toLocaleString("en-US")})`
+                      : `Add ${batteryDisplayKwh} kWh Battery (+$${(input.batteryAddOnCostUsd ?? DEFAULT_BATTERY_ADDON_USD).toLocaleString("en-US")})`}
+                  </strong>
+                  <span className="mt-0.5 block text-[#646e7d]">
+                    {isFullRetailNem
+                      ? `${result.state.code} offers 1:1 net metering, so battery pairing models storm-backup hardware cost & Year-13 reserve without changing export credit.`
+                      : `Includes battery hardware cost & Year-13 reserve; raises ${result.state.code} self-consumption from 42% to 78% (${result.effectiveBlendedRateCents}¢/kWh blended).`}
                   </span>
-                </label>
-                {input.pairedWithBatterySelfConsumption && (
-                  <div>
+                </span>
+              </label>
+              {input.pairedWithBatterySelfConsumption && (
+                <div>
+                  <div className="flex items-center justify-between gap-2">
                     <label htmlFor="battery-addon-cost" className="vp-label">
                       Paired Battery Installed Cost ($)
                     </label>
-                    <input
-                      id="battery-addon-cost"
-                      type="number"
-                      min={0}
-                      max={45000}
-                      step={500}
-                      value={input.batteryAddOnCostUsd ?? DEFAULT_BATTERY_ADDON_USD}
-                      onChange={(e) =>
-                        setInput((p) => ({ ...p, batteryAddOnCostUsd: Number(e.target.value) }))
-                      }
-                      className="mt-1.5 vp-field px-3 font-mono-num text-sm"
-                    />
+                    <a
+                      href={batteryHandoffHref}
+                      onClick={() => persistSolarSnapshot(input, result)}
+                      className="font-mono text-[11px] font-semibold text-[#0f766e] underline underline-offset-2 hover:text-[#115e59]"
+                    >
+                      Size exact kWh →
+                    </a>
                   </div>
-                )}
-              </div>
-            )}
+                  <input
+                    id="battery-addon-cost"
+                    type="number"
+                    min={0}
+                    max={45000}
+                    step={500}
+                    value={input.batteryAddOnCostUsd ?? DEFAULT_BATTERY_ADDON_USD}
+                    onChange={(e) =>
+                      updateInput((p) => ({ ...p, batteryAddOnCostUsd: Number(e.target.value) }))
+                    }
+                    className="mt-1.5 vp-field px-3 font-mono-num text-sm"
+                  />
+                </div>
+              )}
+            </div>
 
             <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] p-3 text-xs leading-relaxed text-[#2c333d] transition-colors hover:border-[#c7beab] has-[:checked]:border-[#14181f] has-[:checked]:bg-white">
               <input
                 type="checkbox"
                 checked={input.includeLegacy25dCredit}
-                onChange={(e) => setInput((p) => ({ ...p, includeLegacy25dCredit: e.target.checked }))}
+                onChange={(e) => updateInput((p) => ({ ...p, includeLegacy25dCredit: e.target.checked }))}
                 className="mt-0.5 h-4 w-4 accent-[#d97706]"
               />
               <span>
@@ -592,8 +870,8 @@ export function SolarPaybackCalculator() {
                   : input.financingMode === "tpo-lease"
                     ? "$0 upfront (48E TPO)"
                     : result.batteryAddOnCostUsd > 0
-                      ? `Solar ${result.solarOnlyCashCostUsd.toLocaleString("en-US")} + Bat ${result.batteryAddOnCostUsd.toLocaleString("en-US")}`
-                      : `Gross ${result.grossCashCostUsd.toLocaleString("en-US")}`}
+                      ? `Solar $${result.solarOnlyCashCostUsd.toLocaleString("en-US")} + Bat $${result.batteryAddOnCostUsd.toLocaleString("en-US")}`
+                      : `Gross $${result.grossCashCostUsd.toLocaleString("en-US")}`}
               </div>
             </div>
 
@@ -622,80 +900,71 @@ export function SolarPaybackCalculator() {
                 {Math.abs(result.netSavings25YrUsd).toLocaleString("en-US")}
               </div>
               <div className="vp-kpi-sub">
-                vs ${result.utilityCostWithoutSolar25YrUsd.toLocaleString("en-US")} utility bill
+                vs ${result.utilityCostWithoutSolar25YrUsd.toLocaleString("en-US")} utility
               </div>
             </div>
           </div>
 
-          {/* Dealer Fee Trap Warning */}
+          {/* Dealer Fee Trap Warning Banner */}
           {result.dealerFeeWarning && (
-            <div role="alert" className="rounded-[10px] border border-[#fecaca] border-l-[3px] border-l-[#b91c1c] bg-[#fef2f2] p-4 text-sm text-[#991b1b] print-break-inside-avoid">
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#b91c1c]" />
-                <div>
-                  <div className="font-display font-bold tracking-[-0.01em]">Solar Loan Dealer-Fee Warning</div>
-                  <p className="mt-1 text-xs leading-relaxed text-[#7f1d1d]">{result.dealerFeeWarning}</p>
-                </div>
-              </div>
+            <div className="flex items-start gap-3 rounded-[10px] border border-[#f5c2c2] border-l-[3px] border-l-[#b91c1c] bg-[#fef2f2] p-4 text-sm text-[#7f1d1d]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#b91c1c]" />
+              <p className="leading-relaxed">{result.dealerFeeWarning}</p>
             </div>
           )}
 
-          {/* Interactive SVG 25-Year Cumulative Cash-Flow Chart */}
+          {/* 25-Year Cumulative Cash Flow Chart */}
           <SolarCashFlowChart
             schedule={result.schedule}
             paybackYears={result.paybackYears}
             initialOutlayUsd={input.financingMode === "cash" ? result.netCashCostUsd : 0}
           />
 
-          {/* 2026 State Incentives & Telemetry Ledger */}
-          <div className="grid gap-4 sm:grid-cols-2 print:gap-3 print-break-inside-avoid">
-            <div className="vp-card p-4">
-              <div className="vp-eyebrow flex items-center gap-1.5 border-b border-[#dfd9cc] pb-2.5 text-[#0f766e]">
+          {/* State Incentives & Breakdown */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="vp-card p-5">
+              <div className="flex items-center gap-2 font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#0f766e]">
                 <Info className="h-3.5 w-3.5" />
-                {result.state.name} 2026 Incentives &amp; SRECs
+                {result.state.name} 2026 Incentives
               </div>
-              <p className="mt-3 text-xs leading-relaxed text-[#3e4652]">{result.state.incentiveSummary}</p>
-              <dl className="mt-3 space-y-1.5 border-t border-[#efece4] pt-3 text-xs">
+              <p className="mt-2.5 text-sm leading-relaxed text-[#2c333d]">{result.state.incentiveSummary}</p>
+              <dl className="mt-4 space-y-2 border-t border-[#efece4] pt-3 text-xs">
                 <div className="vp-leader">
-                  <dt className="text-[#646e7d]">State Solar Tax Credit</dt>
+                  <dt>State Solar Tax Credit</dt>
                   <dd className="font-mono-num font-semibold text-[#14181f]">
                     ${result.stateTaxCreditUsd.toLocaleString("en-US")}
                   </dd>
                 </div>
                 <div className="vp-leader">
-                  <dt className="text-[#646e7d]">Est. Yr-1 SREC Income</dt>
-                  <dd className="font-mono-num font-semibold text-[#14181f]">
+                  <dt>Estimated Year-1 SREC Income</dt>
+                  <dd className="font-mono-num font-semibold text-[#0f766e]">
                     ${(result.schedule[0]?.srecRevenueUsd ?? 0).toLocaleString("en-US")}/yr
                   </dd>
                 </div>
                 <div className="vp-leader">
-                  <dt className="text-[#646e7d]">
+                  <dt>Federal 25D Credit (Owned 2026)</dt>
+                  <dd className="font-mono-num font-semibold text-[#646e7d]">
                     {input.includeLegacy25dCredit
-                      ? "Legacy 25D (2025-Basis Comparison)"
-                      : "Federal 25D Credit (2026)"}
-                  </dt>
-                  <dd className="font-mono-num font-semibold text-[#14181f]">
-                    {input.includeLegacy25dCredit
-                      ? `${result.legacyFederalCreditUsd.toLocaleString("en-US")}`
-                      : "$0 (Expired)"}
+                      ? `$${result.legacyFederalCreditUsd.toLocaleString("en-US")} (2025 basis)`
+                      : "$0 (Expired 12/31/25)"}
                   </dd>
                 </div>
               </dl>
             </div>
 
-            <div className="vp-card p-4">
-              <div className="vp-eyebrow border-b border-[#dfd9cc] pb-2.5 text-[#14181f]">
-                Year-1 Production &amp; Rate Telemetry
+            <div className="vp-card p-5">
+              <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#b45309]">
+                System &amp; Production Telemetry
               </div>
-              <dl className="mt-3 space-y-1.5 text-xs">
+              <dl className="mt-3 space-y-2 text-xs">
                 <div className="vp-leader">
-                  <dt className="text-[#646e7d]">Est. Annual Household Load</dt>
+                  <dt className="text-[#646e7d]">Estimated Annual Usage</dt>
                   <dd className="font-mono-num font-semibold text-[#14181f]">
                     {result.annualUsageKwh.toLocaleString("en-US")} kWh/yr
                   </dd>
                 </div>
                 <div className="vp-leader">
-                  <dt className="text-[#646e7d]">Year-1 NREL AC Output</dt>
+                  <dt className="text-[#646e7d]">Year-1 Solar Generation</dt>
                   <dd className="font-mono-num font-semibold text-[#14181f]">
                     {result.year1ProductionKwh.toLocaleString("en-US")} kWh/yr
                   </dd>
@@ -723,6 +992,41 @@ export function SolarPaybackCalculator() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Contextual Solar -> Battery Handoff Dock (in normal flow, server-rendered # fragment href) */}
+      <div className="no-print mt-5 flex flex-col gap-3 rounded-[10px] border border-[#dfd9cc] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#b8ddd8] bg-[#f0fdfa] text-[#0f766e]">
+            <BatteryCharging className="h-4.5 w-4.5" />
+          </div>
+          <div className="min-w-0">
+            <div className="font-display text-sm font-bold text-[#14181f]">
+              Continue to Home Battery Backup &amp; TOU Sizing
+            </div>
+            <p className="mt-0.5 text-xs leading-relaxed text-[#47505e]">
+              Carries your {result.state.code} tariff ({stateTou.peakCents}¢ peak / {stateTou.offPeakCents}¢ off-peak),{" "}
+              {result.recommendedSystemKw} kW array, and {wholeHomeDailyKwh} kWh/day load into Studio 02—then returns the
+              sized battery cost straight back into this 25-year model.
+            </p>
+            {savedBattery && (
+              <div className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 rounded-md border border-[#b8ddd8] bg-[#f0fdfa] px-2 py-0.5 font-mono text-[11px] font-medium text-[#115e59]">
+                <span>
+                  Saved in audit sheet: {savedBattery.recommendedNameplateKwh} kWh ({savedBattery.recommendedUnitCount}×
+                  13.5 kWh · ${savedBattery.netInstalledCostUsd.toLocaleString("en-US")} net)
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+        <a
+          href={batteryHandoffHref}
+          onClick={() => persistSolarSnapshot(input, result)}
+          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#14181f] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#272f3d]"
+        >
+          <span>Size Battery Backup for {result.recommendedSystemKw} kW Array</span>
+          <ArrowRight className="h-3.5 w-3.5 text-[#f59e0b]" />
+        </a>
       </div>
 
       <div className="mt-5 space-y-5 print:mt-4 print:space-y-4">
@@ -797,6 +1101,89 @@ export function SolarPaybackCalculator() {
           </div>
         </div>
 
+        {/* Print-only Merged Sized Battery Storage Section (when saved in vp_job_v1) */}
+        {savedBattery && (
+          <div className="hidden print-only vp-card p-4 print-break-inside-avoid">
+            <div className="flex items-baseline justify-between border-b border-[#14181f] pb-1.5">
+              <div className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.14em] text-[#0f766e]">
+                Paired Battery Backup &amp; TOU Storage Specification ({savedBattery.stateCode})
+              </div>
+              <div className="font-mono text-[9.5px] text-[#47505e]">
+                {savedBattery.scope === "whole-home" ? "Whole-Home Backup" : "Critical Loads Panel"}
+              </div>
+            </div>
+            <dl className="mt-2 grid grid-cols-3 gap-x-6 text-[10.5px]">
+              <div className="flex justify-between border-b border-[#dfd9cc] py-1">
+                <dt className="text-[#47505e]">Recommended Bank</dt>
+                <dd className="font-mono-num font-semibold">
+                  {savedBattery.recommendedNameplateKwh} kWh ({savedBattery.recommendedUnitCount}× 13.5)
+                </dd>
+              </div>
+              <div className="flex justify-between border-b border-[#dfd9cc] py-1">
+                <dt className="text-[#47505e]">Continuous / Surge</dt>
+                <dd className="font-mono-num font-semibold">
+                  {savedBattery.continuousInverterKw} kW / {savedBattery.peakSurgeKw} kW
+                </dd>
+              </div>
+              <div className="flex justify-between border-b border-[#dfd9cc] py-1">
+                <dt className="text-[#47505e]">Outage Autonomy</dt>
+                <dd className="font-mono-num font-semibold">{savedBattery.autonomyDays} days</dd>
+              </div>
+              <div className="flex justify-between border-b border-[#dfd9cc] py-1">
+                <dt className="text-[#47505e]">Net Installed Cost</dt>
+                <dd className="font-mono-num font-semibold">
+                  ${savedBattery.netInstalledCostUsd.toLocaleString("en-US")}
+                </dd>
+              </div>
+              <div className="flex justify-between border-b border-[#dfd9cc] py-1">
+                <dt className="text-[#47505e]">TOU Tariff Modeled</dt>
+                <dd className="font-mono-num font-semibold">
+                  {savedBattery.touPeakCentsKwh}¢ / {savedBattery.touOffPeakCentsKwh}¢
+                </dd>
+              </div>
+              <div className="flex justify-between border-b border-[#dfd9cc] py-1">
+                <dt className="text-[#47505e]">Est. TOU Arbitrage</dt>
+                <dd className="font-mono-num font-semibold">
+                  ${savedBattery.touAnnualSavingsUsd.toLocaleString("en-US")}/yr
+                </dd>
+              </div>
+            </dl>
+            {backedUpLoadLabels.length > 0 && (
+              <p className="mt-1.5 text-[9.5px] leading-snug text-[#47505e]">
+                <span className="font-semibold text-[#14181f]">Backed-up circuits:</span>{" "}
+                {backedUpLoadLabels.join(" · ")}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Print-only Merged Forensic Installer Quote Audit (when saved in vp_job_v1) */}
+        {savedAudit && (
+          <div className="hidden print-only vp-card p-4 print-break-inside-avoid">
+            <div className="flex items-baseline justify-between border-b border-[#14181f] pb-1.5">
+              <div className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.14em] text-[#b45309]">
+                Audited Installer Quote Findings ({savedAudit.stateCode})
+              </div>
+              <div className="font-mono text-[9.5px] font-semibold text-[#14181f]">
+                {savedAudit.verdictHeadline}
+              </div>
+            </div>
+            <p className="mt-1.5 text-[10px] leading-snug text-[#2c333d]">{savedAudit.summary}</p>
+            {savedAudit.redFlags.length > 0 && (
+              <div className="mt-2">
+                <div className="font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-[#b91c1c]">
+                  Flagged items ({savedAudit.redFlags.length})
+                </div>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[9.5px] leading-snug text-[#14181f]">
+                  {savedAudit.redFlags.map((flag, i) => (
+                    <li key={i}>{flag}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Print-only audit sign-off block */}
         <div className="hidden print-only print-break-inside-avoid">
           <div className="grid grid-cols-2 gap-6 border-t-2 border-[#14181f] pt-2.5 text-[9.5px] leading-snug text-[#47505e]">
@@ -805,10 +1192,17 @@ export function SolarPaybackCalculator() {
                 Ask the installer before signing
               </div>
               <ol className="mt-1 list-decimal space-y-0.5 pl-3.5">
-                <li>Zero-dealer-fee cash price in $/W DC, in writing.</li>
-                <li>Loan principal vs cash price — the difference is the dealer fee.</li>
-                <li>Year-1 kWh production guarantee and the net-metering tariff assumed.</li>
-                <li>Which 2026 incentives are assumed; owned-system Section 25D expired 12/31/2025.</li>
+                {(savedAudit?.negotiationQuestions.length
+                  ? savedAudit.negotiationQuestions
+                  : [
+                      "Zero-dealer-fee cash price in $/W DC, in writing.",
+                      "Loan principal vs cash price — the difference is the dealer fee.",
+                      "Year-1 kWh production guarantee and the net-metering tariff assumed.",
+                      "Which 2026 incentives are assumed; owned-system Section 25D expired 12/31/2025.",
+                    ]
+                ).map((q, idx) => (
+                  <li key={idx}>{q}</li>
+                ))}
               </ol>
             </div>
             <div>
@@ -827,7 +1221,11 @@ export function SolarPaybackCalculator() {
       </div>
 
       {/* Inline Forensic AI Solar Quote Audit */}
-      <SolarQuoteAuditWidget key={input.stateCode} defaultStateCode={input.stateCode} />
+      <SolarQuoteAuditWidget
+        defaultStateCode={input.stateCode}
+        onApplyAudit={handleApplyAudit}
+        onAuditComplete={handleAuditComplete}
+      />
 
       {/* Direct Local NABCEP Solar Installer Finder */}
       <LocalInstallerFinder

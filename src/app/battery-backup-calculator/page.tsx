@@ -50,6 +50,7 @@ export default function BatteryBackupPage() {
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <JsonLd data={graph} />
       <PageMasthead
+        noPrint
         folio="Studio 02"
         section="Battery Backup"
         accent="emerald"

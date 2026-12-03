@@ -86,6 +86,7 @@ export interface EvChargerResult {
   netInstallCostUsd: number;
   evCostPerMileCents: number;
   gasCostPerMileCents: number;
+  annualEvKwh: number;
   annualEvFuelCostUsd: number;
   annualGasFuelCostUsd: number;
   annualFuelSavingsUsd: number;
@@ -140,6 +141,7 @@ export function calculateEvChargerCost(input: EvChargerInput): EvChargerResult {
   const gasCostPerMileCents = roundTo((gasPrice / gasMpg) * 100, 2);
 
   const annualMiles = clamp(input.annualMiles, 1000, 50_000);
+  const annualEvKwh = Math.round(annualMiles / wallEffMiPerKwh);
   const annualEvFuelCostUsd = Math.round((annualMiles * evCostPerMileCents) / 100);
   const annualGasFuelCostUsd = Math.round((annualMiles * gasCostPerMileCents) / 100);
   const annualFuelSavingsUsd = annualGasFuelCostUsd - annualEvFuelCostUsd;
@@ -165,6 +167,7 @@ export function calculateEvChargerCost(input: EvChargerInput): EvChargerResult {
     netInstallCostUsd,
     evCostPerMileCents,
     gasCostPerMileCents,
+    annualEvKwh,
     annualEvFuelCostUsd,
     annualGasFuelCostUsd,
     annualFuelSavingsUsd,

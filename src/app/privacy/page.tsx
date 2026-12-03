@@ -34,9 +34,16 @@ export default function PrivacyPage() {
             1. Client-Side Calculators
           </h2>
           <p className="mt-1.5">
-            All numeric calculator inputs (utility bill, system size, tank gallons, mileage, home
-            square footage) are computed directly in your browser. If you choose to click Share URL,
-            your numeric parameters are encoded into the link query string only.
+            All numeric calculator inputs (utility bill, system size, battery sizing, tank gallons,
+            mileage, home square footage) are computed directly in your browser. When you select a
+            state or pass results between the Solar Payback and Battery Backup studios, VoltPayback
+            saves a compact local profile (<code>vp_job_v1</code>) in this browser&apos;s{" "}
+            <code>localStorage</code> so your state rates and Solar + Storage audit sheet stay in
+            sync. That saved profile never leaves your device, is never transmitted to our servers,
+            and can be cleared at any time using the reset button in any calculator or by clearing
+            site data in your browser. Cross-tool links pass inputs via the URL fragment
+            (<code>#...</code>), which is not sent to servers or analytics; if you click Share URL,
+            your numeric parameters are encoded into the shareable link query string.
           </p>
         </section>
 

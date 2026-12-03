@@ -1,3 +1,5 @@
+import { getStateBenchmark } from "./benchmarks";
+
 export type BackupScope = "critical-loads" | "whole-home";
 
 export interface BackupLoadItem {
@@ -195,4 +197,147 @@ export function calculateBatterySizing(input: BatterySizingInput): BatterySizing
     activeLoads,
     touHourlyProfile,
   };
+}
+
+export interface BatteryUrlState {
+  stateCode: string;
+  scope: BackupScope;
+  selectedLoadIds: string[];
+  autonomyDays: number;
+  pairedSolarKw: number;
+  wholeHomeDailyKwh: number;
+  touPeakCentsKwh: number;
+  touOffPeakCentsKwh: number;
+  installedCostPerKwhUsd: number;
+  utilityBatteryRebateUsd: number;
+}
+
+const VALID_LOAD_IDS = new Set(DEFAULT_BACKUP_LOADS.map((l) => l.id));
+
+/**
+ * Calibrates realistic 4-9 PM TOU peak and off-peak tariffs from a state's EIA retail rate.
+ * Preserves California's 52c / 22c SSR baseline when called with CA defaults.
+ */
+export function deriveStateTouRates(
+  stateCode: string,
+  utilityRateCents?: number,
+): { peakCents: number; offPeakCents: number } {
+  const st = getStateBenchmark(stateCode);
+  const baseRate =
+    utilityRateCents !== undefined && Number.isFinite(utilityRateCents) && utilityRateCents > 0
+      ? utilityRateCents
+      : st.electricityCentsKwh;
+  if (st.code === "CA" && Math.abs(baseRate - st.electricityCentsKwh) < 0.5) {
+    return { peakCents: 52, offPeakCents: 22 };
+  }
+  const peakMult = st.netMeteringTier === "net-billing" ? 1.55 : 1.4;
+  const peakCents = Math.round(clamp(baseRate * peakMult, 12, 95));
+  const offPeakCents = Math.round(clamp(baseRate * 0.72, 5, Math.max(5, peakCents - 3)));
+  return { peakCents, offPeakCents };
+}
+
+export function buildDefaultBatteryUrlState(stateCode = "CA"): BatteryUrlState {
+  const st = getStateBenchmark(stateCode);
+  const tou = deriveStateTouRates(st.code);
+  return {
+    stateCode: st.code,
+    scope: "critical-loads",
+    selectedLoadIds: DEFAULT_BACKUP_LOADS.filter((l) => l.defaultCritical).map((l) => l.id),
+    autonomyDays: 1.5,
+    pairedSolarKw: 7.5,
+    wholeHomeDailyKwh: 24,
+    touPeakCentsKwh: tou.peakCents,
+    touOffPeakCentsKwh: tou.offPeakCents,
+    installedCostPerKwhUsd: 1050,
+    utilityBatteryRebateUsd: 0,
+  };
+}
+
+export function serializeBatteryInputToParams(state: BatteryUrlState): URLSearchParams {
+  const p = new URLSearchParams();
+  p.set("st", state.stateCode);
+  p.set("sc", state.scope === "whole-home" ? "w" : "c");
+  if (state.selectedLoadIds.length > 0) {
+    p.set("loads", state.selectedLoadIds.filter((id) => VALID_LOAD_IDS.has(id)).join(","));
+  }
+  p.set("days", String(roundTo(clamp(state.autonomyDays, 0.5, 5), 1)));
+  p.set("skw", String(roundTo(clamp(state.pairedSolarKw, 0, 25), 1)));
+  p.set("dkwh", String(Math.round(clamp(state.wholeHomeDailyKwh, 5, 160))));
+  p.set("peak", String(Math.round(clamp(state.touPeakCentsKwh, 5, 100))));
+  p.set("off", String(Math.round(clamp(state.touOffPeakCentsKwh, 2, 80))));
+  p.set("cpk", String(Math.round(clamp(state.installedCostPerKwhUsd, 550, 2200))));
+  if (state.utilityBatteryRebateUsd > 0) {
+    p.set("reb", String(Math.round(clamp(state.utilityBatteryRebateUsd, 0, 25_000))));
+  }
+  return p;
+}
+
+export function parseBatteryInputFromParams(
+  params: URLSearchParams,
+  fallback?: BatteryUrlState,
+): BatteryUrlState {
+  const rawSt = params.get("st");
+  const st = getStateBenchmark(rawSt || fallback?.stateCode || "CA");
+  const base = fallback ? { ...fallback } : buildDefaultBatteryUrlState(st.code);
+
+  const stateChanged = Boolean(rawSt) && st.code !== base.stateCode;
+  if (stateChanged) {
+    base.stateCode = st.code;
+    const rateOverride = params.has("rate") ? Number(params.get("rate")) : undefined;
+    const derived = deriveStateTouRates(st.code, rateOverride);
+    base.touPeakCentsKwh = derived.peakCents;
+    base.touOffPeakCentsKwh = derived.offPeakCents;
+  } else if (params.has("rate") && !params.has("peak") && !params.has("off")) {
+    const rateOverride = Number(params.get("rate"));
+    if (Number.isFinite(rateOverride) && rateOverride > 0) {
+      const derived = deriveStateTouRates(st.code, rateOverride);
+      base.touPeakCentsKwh = derived.peakCents;
+      base.touOffPeakCentsKwh = derived.offPeakCents;
+    }
+  }
+
+  const num = (keys: string[], fb: number): number => {
+    for (const key of keys) {
+      const raw = params.get(key);
+      if (raw !== null && raw !== "") {
+        const n = Number(raw);
+        if (Number.isFinite(n)) return n;
+      }
+    }
+    return fb;
+  };
+
+  const scRaw = params.get("sc");
+  if (scRaw === "w" || scRaw === "whole-home") {
+    base.scope = "whole-home";
+    if (!params.has("loads")) {
+      base.selectedLoadIds = DEFAULT_BACKUP_LOADS.filter((l) => l.defaultWholeHome).map((l) => l.id);
+    }
+  } else if (scRaw === "c" || scRaw === "critical-loads") {
+    base.scope = "critical-loads";
+    if (!params.has("loads")) {
+      base.selectedLoadIds = DEFAULT_BACKUP_LOADS.filter((l) => l.defaultCritical).map((l) => l.id);
+    }
+  }
+
+  const loadsRaw = params.get("loads");
+  if (loadsRaw) {
+    const valid = loadsRaw
+      .split(",")
+      .map((s) => s.trim())
+      .filter((id) => VALID_LOAD_IDS.has(id));
+    if (valid.length > 0) {
+      base.selectedLoadIds = Array.from(new Set(valid));
+    }
+  }
+
+  base.autonomyDays = roundTo(clamp(num(["days"], base.autonomyDays), 0.5, 5), 1);
+  base.pairedSolarKw = roundTo(clamp(num(["skw", "solar"], base.pairedSolarKw), 0, 25), 1);
+  base.wholeHomeDailyKwh = Math.round(clamp(num(["dkwh", "daily"], base.wholeHomeDailyKwh), 5, 160));
+  base.touPeakCentsKwh = Math.round(clamp(num(["peak"], base.touPeakCentsKwh), 5, 100));
+  base.touOffPeakCentsKwh = Math.round(clamp(num(["off"], base.touOffPeakCentsKwh), 2, 80));
+  base.installedCostPerKwhUsd = Math.round(clamp(num(["cpk"], base.installedCostPerKwhUsd), 550, 2200));
+  base.utilityBatteryRebateUsd = Math.round(clamp(num(["reb"], base.utilityBatteryRebateUsd), 0, 25_000));
+
+  return base;
 }

@@ -1,8 +1,9 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, FileUp, ShieldAlert, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Check, CheckCircle2, FileUp, ShieldAlert, Sparkles } from "lucide-react";
 import { useState, type ChangeEvent } from "react";
 import { ALL_STATES } from "@/lib/energy/benchmarks";
+import { saveAuditedQuoteSnapshot } from "@/lib/job";
 import type { SolarQuoteAuditResult } from "@/lib/quote-audit";
 
 const SAMPLE_QUOTE =
@@ -10,8 +11,17 @@ const SAMPLE_QUOTE =
 
 const MAX_UPLOAD_BYTES = 3_100_000;
 
-export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStateCode?: string }) {
-  const [stateCode, setStateCode] = useState(defaultStateCode);
+export function SolarQuoteAuditWidget({
+  defaultStateCode = "CA",
+  onApplyAudit,
+  onAuditComplete,
+}: {
+  defaultStateCode?: string;
+  onApplyAudit?: (audit: SolarQuoteAuditResult) => void;
+  onAuditComplete?: (audit: SolarQuoteAuditResult) => void;
+}) {
+  const [overrideStateCode, setOverrideStateCode] = useState<string | null>(null);
+  const stateCode = overrideStateCode ?? defaultStateCode;
   const [quoteText, setQuoteText] = useState("");
   const [imageBase64, setImageBase64] = useState<string | null>(null);
   const [imageMediaType, setImageMediaType] = useState<string | null>(null);
@@ -19,6 +29,8 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SolarQuoteAuditResult | null>(null);
+  const [applied, setApplied] = useState(false);
+
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     setError(null);
@@ -88,6 +100,9 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
         return;
       }
       setResult(json);
+      setApplied(false);
+      saveAuditedQuoteSnapshot(json);
+      onAuditComplete?.(json);
     } catch {
       setError("Network error while auditing quote. Please try again.");
     } finally {
@@ -119,7 +134,7 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
           type="button"
           onClick={() => {
             setQuoteText(SAMPLE_QUOTE);
-            setStateCode("CA");
+            setOverrideStateCode("CA");
           }}
           className="min-h-[44px] rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3.5 py-2 text-xs font-semibold text-[#14181f] hover:border-[#d97706]"
         >
@@ -135,7 +150,7 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
           <select
             id="audit-state"
             value={stateCode}
-            onChange={(e) => setStateCode(e.target.value)}
+            onChange={(e) => setOverrideStateCode(e.target.value)}
             className="mt-1.5 vp-field px-3 text-sm font-medium text-[#14181f]"
           >
             {ALL_STATES.map((s) => (
@@ -237,6 +252,44 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
           </div>
 
           <p className="mt-2 text-sm leading-relaxed text-[#2c333d]">{result.summary}</p>
+
+          {onApplyAudit && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#f3d199] bg-[#fffbeb] p-3.5">
+              <div className="text-xs leading-relaxed text-[#78350f]">
+                <strong className="font-semibold text-[#14181f]">Apply to 25-Year Payback Model:</strong>{" "}
+                Loads{" "}
+                {result.extracted.systemSizeKw !== null ? `${result.extracted.systemSizeKw} kW DC, ` : ""}
+                {result.extracted.pricePerWattUsd !== null ? `${result.extracted.pricePerWattUsd.toFixed(2)}/W, ` : ""}
+                {result.extracted.estimatedDealerFeePct !== null
+                  ? `${result.extracted.estimatedDealerFeePct}% dealer fee`
+                  : "extracted quote terms"}{" "}
+                directly into the calculator above and attaches these red flags to your Print / PDF audit sheet.
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onApplyAudit(result);
+                  setApplied(true);
+                  window.setTimeout(() => setApplied(false), 3000);
+                }}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#d97706] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#b45309]"
+              >
+                {applied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    Loaded into Payback Model
+                  </>
+                ) : (
+                  <>
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    {result.extracted.systemSizeKw !== null
+                      ? `Load Audited ${result.extracted.systemSizeKw} kW Quote into Payback Model`
+                      : "Load Audited Quote into Payback Model"}
+                  </>
+                )}
+              </button>
+            </div>
+          )}
 
           <div className="mt-4 vp-kpi-grid grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg border border-[#dfd9cc] bg-white p-3">

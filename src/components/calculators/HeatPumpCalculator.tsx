@@ -1,7 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { ArrowRight } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { LocalInstallerFinder } from "@/components/LocalInstallerFinder";
+import { ProvenanceChip } from "@/components/ProvenanceChip";
+import { clearVpJob, handoffHref, readVpJob, saveHomeState } from "@/lib/job";
 import { ALL_STATES, getStateBenchmark, type ClimateZone } from "@/lib/energy/benchmarks";
 import { calculateHeatPumpComparison, type InsulationLevel } from "@/lib/energy/heat-pump";
 
@@ -19,14 +22,45 @@ export function HeatPumpCalculator() {
   const [propaneAfue, setPropaneAfue] = useState(85);
   const [upgradeCost, setUpgradeCost] = useState(14_500);
   const [rebateUsd, setRebateUsd] = useState(3000);
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const job = readVpJob();
+      const savedCode = job?.homeProfile?.stateCode;
+      if (savedCode && savedCode !== "ME") {
+        const st = getStateBenchmark(savedCode);
+        setStateCode(st.code);
+        setElecCents(st.electricityCentsKwh);
+        setGasTherm(st.natGasUsdTherm);
+        setPropaneGal(st.propaneUsdGal);
+        setClimateZone(st.climateZone);
+        setProfileNotice(`Using ${st.name} (${st.code}) EIA rates from your saved home profile.`);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   function handleState(code: string) {
-    setStateCode(code);
-    const s = getStateBenchmark(code);
-    setElecCents(s.electricityCentsKwh);
-    setGasTherm(s.natGasUsdTherm);
-    setPropaneGal(s.propaneUsdGal);
-    setClimateZone(s.climateZone);
+    const st = getStateBenchmark(code);
+    setStateCode(st.code);
+    setElecCents(st.electricityCentsKwh);
+    setGasTherm(st.natGasUsdTherm);
+    setPropaneGal(st.propaneUsdGal);
+    setClimateZone(st.climateZone);
+    setProfileNotice(null);
+    saveHomeState(st.code, "heat-pump");
+  }
+
+  function handleResetProfile() {
+    clearVpJob();
+    const st = getStateBenchmark("ME");
+    setStateCode(st.code);
+    setElecCents(st.electricityCentsKwh);
+    setGasTherm(st.natGasUsdTherm);
+    setPropaneGal(st.propaneUsdGal);
+    setClimateZone(st.climateZone);
+    setProfileNotice(null);
   }
 
   const result = useMemo(
@@ -59,6 +93,14 @@ export function HeatPumpCalculator() {
     <div>
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="min-w-0 space-y-4 vp-card p-5 sm:p-6 lg:col-span-5 lg:self-start">
+          {profileNotice && (
+            <ProvenanceChip
+              message={profileNotice}
+              actionLabel="Reset to ME"
+              onAction={handleResetProfile}
+              onDismiss={() => setProfileNotice(null)}
+            />
+          )}
           <div>
             <label htmlFor="hp-state" className="vp-label">
               State (Live EIA Electricity, Gas &amp; Propane Rates)
@@ -302,6 +344,18 @@ export function HeatPumpCalculator() {
                     : "Consider dual-fuel backup or pairing with rooftop solar"}
                 </div>
               </div>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#efece4] pt-3 text-xs">
+              <span className="text-[#47505e]">
+                Est. annual heat pump electricity: <strong className="font-mono-num text-[#14181f]">+{result.annualHeatPumpKwh.toLocaleString("en-US")} kWh/yr</strong>
+              </span>
+              <a
+                href={handoffHref("/", { st: stateCode, add: result.annualHeatPumpKwh }, "heat-pump")}
+                className="inline-flex items-center gap-1 font-mono font-semibold text-[#b45309] underline-offset-4 hover:underline"
+              >
+                <span>Add +{result.annualHeatPumpKwh.toLocaleString("en-US")} kWh/yr to Solar Payback</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </a>
             </div>
           </div>
         </div>

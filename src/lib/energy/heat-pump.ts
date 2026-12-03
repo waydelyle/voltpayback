@@ -36,6 +36,7 @@ export interface HeatPumpComparisonInput {
 export interface HeatPumpComparisonResult {
   stateName: string;
   annualHeatingLoadMmbtu: number;
+  annualHeatPumpKwh: number;
   seasonalCop: number;
   costPerMmbtuUsd: {
     heatPump: number;
@@ -134,6 +135,7 @@ export function calculateHeatPumpComparison(input: HeatPumpComparisonInput): Hea
   return {
     stateName: state.name,
     annualHeatingLoadMmbtu,
+    annualHeatPumpKwh: Math.round(hpKwhPerYr),
     seasonalCop,
     costPerMmbtuUsd: {
       heatPump: hpMmbtu,

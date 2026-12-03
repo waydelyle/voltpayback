@@ -1,7 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { ArrowRight } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { LocalInstallerFinder } from "@/components/LocalInstallerFinder";
+import { ProvenanceChip } from "@/components/ProvenanceChip";
+import { clearVpJob, handoffHref, readVpJob, saveHomeState } from "@/lib/job";
 import { rangeStyle } from "@/components/ui/range";
 import { ALL_STATES, getStateBenchmark } from "@/lib/energy/benchmarks";
 import {
@@ -27,10 +30,36 @@ export function EvChargerCalculator() {
   const [evEff, setEvEff] = useState(3.4);
   const [gasMpg, setGasMpg] = useState(28);
   const [gasPrice, setGasPrice] = useState(3.45);
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const job = readVpJob();
+      const savedCode = job?.homeProfile?.stateCode;
+      if (savedCode && savedCode !== "TX") {
+        const st = getStateBenchmark(savedCode);
+        setStateCode(st.code);
+        setElecRate(st.electricityCentsKwh);
+        setProfileNotice(`Using ${st.name} (${st.code}) EIA rate from your saved home profile.`);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   function handleState(code: string) {
-    setStateCode(code);
-    setElecRate(getStateBenchmark(code).electricityCentsKwh);
+    const st = getStateBenchmark(code);
+    setStateCode(st.code);
+    setElecRate(st.electricityCentsKwh);
+    setProfileNotice(null);
+    saveHomeState(st.code, "ev");
+  }
+
+  function handleResetProfile() {
+    clearVpJob();
+    const st = getStateBenchmark("TX");
+    setStateCode(st.code);
+    setElecRate(st.electricityCentsKwh);
+    setProfileNotice(null);
   }
 
   const result = useMemo(
@@ -58,6 +87,14 @@ export function EvChargerCalculator() {
     <div>
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="min-w-0 space-y-5 vp-card p-5 sm:p-6 lg:col-span-5 lg:self-start">
+          {profileNotice && (
+            <ProvenanceChip
+              message={profileNotice}
+              actionLabel="Reset to TX"
+              onAction={handleResetProfile}
+              onDismiss={() => setProfileNotice(null)}
+            />
+          )}
           <div>
             <label htmlFor="ev-state" className="vp-label">
               State (Live EIA Electricity Rate)
@@ -324,6 +361,18 @@ export function EvChargerCalculator() {
               Note: Federal Section 30C residential EV charger credits expired June 30, 2026 (P.L. 119-21).
               Check your local electric utility for $250–$1,000 Level 2 charger rebates and off-peak TOU rates.
             </p>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#efece4] pt-3 text-xs">
+              <span className="text-[#47505e]">
+                Est. annual EV charging load: <strong className="font-mono-num text-[#14181f]">+{result.annualEvKwh.toLocaleString("en-US")} kWh/yr</strong>
+              </span>
+              <a
+                href={handoffHref("/", { st: stateCode, add: result.annualEvKwh }, "ev")}
+                className="inline-flex items-center gap-1 font-mono font-semibold text-[#b45309] underline-offset-4 hover:underline"
+              >
+                <span>Add +{result.annualEvKwh.toLocaleString("en-US")} kWh/yr to Solar Payback</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </a>
+            </div>
           </div>
         </div>
       </div>
