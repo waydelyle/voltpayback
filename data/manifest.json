@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "generatedAtIso": "2026-12-03T12:32:27.641Z",
+  "file": "data/eia-energy-benchmarks.json",
+  "sha256": "5ce6632904141168fb694d4ced39e4bf57a9d595cd1397236a2bb119ea227f81",
+  "stateCount": 51,
+  "propaneRegionCount": 9,
+  "feedModes": {
+    "electricity": "live",
+    "propane": "live",
+    "natGas": "live"
+  },
+  "feedPeriods": {
+    "electricity": "September 2026",
+    "propane": "11/30/26",
+    "natGas": "Sep-26"
+  }
+}

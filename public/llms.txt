@@ -1,0 +1,17 @@
+# VoltPayback (https://voltpayback.com)
+
+> Independent 50-state residential solar cost & 25-year payback modeling, home battery storage sizing, weekly U.S. EIA propane & electricity benchmarks, Level 2 EV charger installation costing, and heat-pump vs gas/propane operating comparisons.
+
+## Core Tools
+- [50-State Solar Cost & 25-Year Payback Calculator](https://voltpayback.com/): Models NREL PVWatts production, live EIA Table 5.6.A residential electricity rates, state net-metering export ratios, 2026 incentive rules (noting expiration of federal Section 25D for homeowner-owned purchases after Dec 31, 2025 under P.L. 119-21 / IRS FS-2025-05), solar loan dealer-fee traps, interactive 25-year cumulative cash-flow curves, printable proposal audit sheets, and AI solar quote auditing.
+- [Home Battery Storage & Backup Sizing Calculator](https://voltpayback.com/battery-backup-calculator): Sizes critical-loads vs whole-home LFP battery banks for kWh autonomy, motor/AC surge kW, and Time-of-Use (TOU) peak-shaving payback accounting for round-trip efficiency.
+- [Weekly EIA Propane Price & 80% Tank Fill Calculator](https://voltpayback.com/propane-price-calculator): Tracks live U.S. EIA weekly PADD & state propane benchmarks, 100/250/500/1000-gallon tank fill costs under the NFPA 58 80% safe-fill rule, winter burn rates, and delivered $/MMBtu vs cold-climate heat pumps.
+- [Level 2 EV Charger Installation Cost Calculator](https://voltpayback.com/ev-charger-cost-calculator): Itemizes 240V 40A/50A/60A circuit costs (NEC 625.41 80% continuous rule), trenching, smart EVEMS vs 200A panel upgrades, and per-mile EV vs gasoline savings by state EIA electricity rate.
+- [Heat Pump vs Gas & Propane Payback Calculator](https://voltpayback.com/heat-pump-vs-gas-calculator): Compares delivered $/MMBtu and 15-year cumulative heating costs across HSPF2/COP heat pumps, AFUE gas furnaces, and propane furnaces using live state EIA utility prices.
+
+## Documentation & Policies
+- [Methodology & Primary Federal Sources](https://voltpayback.com/methodology): Exact equations and links to U.S. EIA, NREL PVWatts, IRS FS-2025-05, and U.S. DOE.
+- [About VoltPayback](https://voltpayback.com/about)
+- [Privacy Policy & Transient AI Processing Disclosure](https://voltpayback.com/privacy)
+- [Terms & Informational Modeling Disclaimer](https://voltpayback.com/terms)
+- [Contact](https://voltpayback.com/contact): hello@voltpayback.com

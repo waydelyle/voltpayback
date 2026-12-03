@@ -1,0 +1,390 @@
+import { getStateBenchmark, type StateEnergyRecord } from "./benchmarks";
+
+export type RoofCondition = "optimal-south" | "east-west" | "partial-shade" | "heavy-shade";
+export type FinancingMode = "cash" | "solar-loan" | "tpo-lease";
+export type UsageInputMode = "monthly-bill" | "annual-kwh";
+
+export const ROOF_FACTORS: Record<RoofCondition, { label: string; multiplier: number; note: string }> = {
+  "optimal-south": { label: "South-facing, unshaded", multiplier: 1.0, note: "100% NREL baseline tilt & azimuth" },
+  "east-west": { label: "East / West roof planes", multiplier: 0.86, note: "~14% lower annual yield vs due south" },
+  "partial-shade": { label: "Partial tree / chimney shade", multiplier: 0.78, note: "~22% annual shading derate" },
+  "heavy-shade": { label: "Heavy shade / north-tilted", multiplier: 0.65, note: "~35% derate; verify with shade study" },
+};
+
+/** NREL PVWatts standard system performance ratio (14% aggregate inverter/soiling/wiring losses). */
+export const NREL_PERFORMANCE_RATIO = 0.86;
+export const PANEL_WATTAGE = 410;
+export const SOLAR_ANALYSIS_YEARS = 25;
+export const DEFAULT_ANNUAL_DEGRADATION = 0.005;
+export const STANDARD_SELF_CONSUMPTION_NO_BATTERY = 0.42;
+
+export interface SolarPaybackInput {
+  stateCode: string;
+  usageMode: UsageInputMode;
+  monthlyElectricBillUsd: number;
+  annualKwhOverride: number;
+  roofCondition: RoofCondition;
+  financingMode: FinancingMode;
+  cashPricePerWatt: number;
+  utilityRateCentsKwh: number;
+  utilityInflationPct: number;
+  loanAprPct: number;
+  loanTermYears: number;
+  dealerFeePct: number;
+  tpoMonthlyEscalatorPct: number;
+  tpoInitialDiscountPct: number;
+  extraStateUtilityRebateUsd: number;
+  includeLegacy25dCredit: boolean;
+  pairedWithBatterySelfConsumption: boolean;
+}
+
+export interface SolarYearPoint {
+  year: number;
+  productionKwh: number;
+  utilityRateCents: number;
+  utilityBillWithoutSolarUsd: number;
+  avoidedUtilityUsd: number;
+  srecRevenueUsd: number;
+  financingOutflowUsd: number;
+  maintenanceReserveUsd: number;
+  annualNetCashFlowUsd: number;
+  cumulativeCashFlowUsd: number;
+}
+
+export interface SolarPaybackResult {
+  state: StateEnergyRecord;
+  annualUsageKwh: number;
+  recommendedSystemKw: number;
+  panelCount: number;
+  year1ProductionKwh: number;
+  targetOffsetPct: number;
+  effectiveBlendedRateCents: number;
+  grossCashCostUsd: number;
+  financedPrincipalUsd: number;
+  dealerFeeTrapUsd: number;
+  effectiveFinancedPricePerWatt: number;
+  stateTaxCreditUsd: number;
+  legacyFederalCreditUsd: number;
+  totalUpfrontIncentivesUsd: number;
+  netCashCostUsd: number;
+  monthlyLoanOrLeasePaymentUsd: number;
+  totalFinancingCost25YrUsd: number;
+  paybackYears: number | null;
+  year1SavingsUsd: number;
+  netSavings25YrUsd: number;
+  utilityCostWithoutSolar25YrUsd: number;
+  solarLcoeCentsKwh: number;
+  dealerFeeWarning: string | null;
+  schedule: SolarYearPoint[];
+}
+
+function clamp(val: number, min: number, max: number): number {
+  if (!Number.isFinite(val)) return min;
+  return Math.min(max, Math.max(min, val));
+}
+
+function roundTo(val: number, decimals = 2): number {
+  const f = 10 ** decimals;
+  return Math.round(val * f) / f;
+}
+
+export function buildDefaultSolarInput(stateCode = "CA"): SolarPaybackInput {
+  const state = getStateBenchmark(stateCode);
+  return {
+    stateCode: state.code,
+    usageMode: "monthly-bill",
+    monthlyElectricBillUsd: 210,
+    annualKwhOverride: 10_500,
+    roofCondition: "optimal-south",
+    financingMode: "cash",
+    cashPricePerWatt: state.benchmarkCashPricePerWatt,
+    utilityRateCentsKwh: state.electricityCentsKwh,
+    utilityInflationPct: 3.5,
+    loanAprPct: 6.49,
+    loanTermYears: 20,
+    dealerFeePct: 22,
+    tpoMonthlyEscalatorPct: 2.9,
+    tpoInitialDiscountPct: 18,
+    extraStateUtilityRebateUsd: 0,
+    includeLegacy25dCredit: false,
+    pairedWithBatterySelfConsumption: state.exportCreditRatio < 0.5,
+  };
+}
+
+export function monthlyAmortizedPayment(principal: number, aprPct: number, years: number): number {
+  if (principal <= 0 || years <= 0) return 0;
+  const n = Math.round(years * 12);
+  const r = aprPct / 100 / 12;
+  if (r <= 0) return principal / n;
+  return (principal * (r * (1 + r) ** n)) / ((1 + r) ** n - 1);
+}
+
+export function calculateSolarPayback(rawInput: SolarPaybackInput): SolarPaybackResult {
+  const state = getStateBenchmark(rawInput.stateCode);
+  const utilityRateCents = clamp(rawInput.utilityRateCentsKwh, 5, 80);
+  const utilityRateUsd = utilityRateCents / 100;
+  const inflation = clamp(rawInput.utilityInflationPct, 0, 12) / 100;
+  const roofMult = ROOF_FACTORS[rawInput.roofCondition]?.multiplier ?? 1.0;
+  const cashPpw = clamp(rawInput.cashPricePerWatt, 1.5, 8.0);
+  const dealerFeePct = rawInput.financingMode === "solar-loan" ? clamp(rawInput.dealerFeePct, 0, 45) : 0;
+  const loanAprPct = clamp(rawInput.loanAprPct, 0, 20);
+  const loanTermYears = Math.round(clamp(rawInput.loanTermYears, 5, 25));
+  const extraRebate = clamp(rawInput.extraStateUtilityRebateUsd, 0, 40_000);
+
+  // Annual household kWh from either monthly bill (excluding ~$18/mo fixed utility customer charge) or direct kWh.
+  const monthlyBill = clamp(rawInput.monthlyElectricBillUsd, 35, 2500);
+  const fixedChargeMonthly = Math.min(18, monthlyBill * 0.15);
+  const inferredAnnualKwh = ((monthlyBill - fixedChargeMonthly) / utilityRateUsd) * 12;
+  const annualUsageKwh = Math.round(
+    rawInput.usageMode === "annual-kwh"
+      ? clamp(rawInput.annualKwhOverride, 1500, 60_000)
+      : clamp(inferredAnnualKwh, 1500, 60_000),
+  );
+
+  // NREL PVWatts production yield: kWh per 1 kW DC in Year 1.
+  const yieldPerKwYear1 = state.peakSunHours * 365 * NREL_PERFORMANCE_RATIO * roofMult;
+
+  // Target 95% offset in full-retail NEM states, 85% in low-export net-billing states to avoid under-compensated exports.
+  const targetOffset = state.exportCreditRatio >= 0.85 ? 0.95 : 0.85;
+  const rawSystemKw = (annualUsageKwh * targetOffset) / yieldPerKwYear1;
+  const recommendedSystemKw = roundTo(clamp(rawSystemKw, 2.4, 28.0), 1);
+  const panelCount = Math.max(6, Math.round((recommendedSystemKw * 1000) / PANEL_WATTAGE));
+  const actualSystemKw = roundTo((panelCount * PANEL_WATTAGE) / 1000, 2);
+  const year1ProductionKwh = Math.round(actualSystemKw * yieldPerKwYear1);
+  const targetOffsetPct = roundTo(Math.min(115, (year1ProductionKwh / annualUsageKwh) * 100), 1);
+
+  // Effective blended kWh value under state net-metering vs net-billing rules.
+  // Self-consumed solar saves 100% retail; exported solar earns state exportCreditRatio.
+  const selfConsumption = rawInput.pairedWithBatterySelfConsumption ? 0.78 : STANDARD_SELF_CONSUMPTION_NO_BATTERY;
+  const effectiveCreditFactor =
+    state.exportCreditRatio >= 0.99
+      ? 1.0
+      : selfConsumption * 1.0 + (1 - selfConsumption) * state.exportCreditRatio;
+  const effectiveBlendedRateCents = roundTo(utilityRateCents * effectiveCreditFactor, 2);
+
+  const grossCashCostUsd = Math.round(actualSystemKw * 1000 * cashPpw);
+
+  // Solar loan dealer fee trap: dealers quote a "low APR" by marking up principal = cashPrice / (1 - dealerFee).
+  const financedPrincipalUsd =
+    rawInput.financingMode === "solar-loan"
+      ? Math.round(grossCashCostUsd / (1 - dealerFeePct / 100))
+      : grossCashCostUsd;
+  const dealerFeeTrapUsd =
+    rawInput.financingMode === "solar-loan" ? Math.max(0, financedPrincipalUsd - grossCashCostUsd) : 0;
+  const effectiveFinancedPricePerWatt = roundTo(financedPrincipalUsd / (actualSystemKw * 1000), 2);
+
+  // 2026 Incentives: Federal 25D expired Dec 31, 2025 for homeowner-owned purchases (P.L. 119-21 / IRS FS-2025-05).
+  // State credits & utility rebates remain active; legacy 25D is opt-in only for 2025-installed comparisons.
+  const basisForStateCredit = rawInput.financingMode === "tpo-lease" ? 0 : grossCashCostUsd;
+  const stateTaxCreditUsd =
+    state.stateCreditPct > 0 && rawInput.financingMode !== "tpo-lease"
+      ? Math.round(Math.min(state.stateCreditCapUsd, (basisForStateCredit * state.stateCreditPct) / 100))
+      : 0;
+  const legacyFederalCreditUsd =
+    rawInput.includeLegacy25dCredit && rawInput.financingMode !== "tpo-lease"
+      ? Math.round(financedPrincipalUsd * 0.3)
+      : 0;
+  const totalUpfrontIncentivesUsd =
+    rawInput.financingMode === "tpo-lease"
+      ? 0
+      : Math.min(grossCashCostUsd, stateTaxCreditUsd + legacyFederalCreditUsd + Math.round(extraRebate));
+
+  const netCashCostUsd = Math.max(0, grossCashCostUsd - totalUpfrontIncentivesUsd);
+
+  // Financing monthly payment
+  let monthlyPaymentYear1 = 0;
+  if (rawInput.financingMode === "solar-loan") {
+    const netLoanPrincipal = Math.max(0, financedPrincipalUsd - totalUpfrontIncentivesUsd);
+    monthlyPaymentYear1 = monthlyAmortizedPayment(netLoanPrincipal, loanAprPct, loanTermYears);
+  } else if (rawInput.financingMode === "tpo-lease") {
+    // TPO Lease/PPA retains commercial Section 48E through 2027, typically starting 12-22% below avoided utility cost.
+    const discount = clamp(rawInput.tpoInitialDiscountPct, 5, 35) / 100;
+    const year1Avoided = year1ProductionKwh * (effectiveBlendedRateCents / 100);
+    monthlyPaymentYear1 = (year1Avoided * (1 - discount)) / 12;
+  }
+
+  const tpoEscalator = clamp(rawInput.tpoMonthlyEscalatorPct, 0, 6) / 100;
+
+  // Build 25-year schedule
+  const schedule: SolarYearPoint[] = [];
+  let cumulative = rawInput.financingMode === "cash" ? -netCashCostUsd : 0;
+  let totalUtilityWithoutSolar = 0;
+  let totalFinancing25Yr = rawInput.financingMode === "cash" ? netCashCostUsd : 0;
+  let totalProduction25Yr = 0;
+  let totalAllInSolarCost = rawInput.financingMode === "cash" ? netCashCostUsd : 0;
+  let paybackYears: number | null = null;
+  let prevCum = cumulative;
+
+  for (let year = 1; year <= SOLAR_ANALYSIS_YEARS; year += 1) {
+    const prodKwh = Math.round(year1ProductionKwh * (1 - DEFAULT_ANNUAL_DEGRADATION) ** (year - 1));
+    totalProduction25Yr += prodKwh;
+
+    const rateUsd = utilityRateUsd * (1 + inflation) ** (year - 1);
+    const blendedUsd = rateUsd * effectiveCreditFactor;
+    const utilityBillWithoutSolarUsd = Math.round(annualUsageKwh * rateUsd + fixedChargeMonthly * 12);
+    totalUtilityWithoutSolar += utilityBillWithoutSolarUsd;
+
+    const avoidedUtilityUsd = Math.round(prodKwh * blendedUsd);
+    // SRECs typically pay for 15 years in SREC states (NJ SuSI, DC, MD, PA, MA, IL, VA, DE, OH)
+    const srecRevenueUsd =
+      rawInput.financingMode !== "tpo-lease" && year <= 15 && state.annualSrecPerKwUsd > 0
+        ? Math.round(actualSystemKw * state.annualSrecPerKwUsd * (1 - DEFAULT_ANNUAL_DEGRADATION) ** (year - 1))
+        : 0;
+
+    let financingOutflowUsd = 0;
+    if (rawInput.financingMode === "solar-loan" && year <= loanTermYears) {
+      financingOutflowUsd = Math.round(monthlyPaymentYear1 * 12);
+    } else if (rawInput.financingMode === "tpo-lease") {
+      financingOutflowUsd = Math.round(monthlyPaymentYear1 * 12 * (1 + tpoEscalator) ** (year - 1));
+    }
+    totalFinancing25Yr += financingOutflowUsd;
+
+    // Realistic year-13 string inverter replacement reserve for cash/loan owned systems ($1,800)
+    const maintenanceReserveUsd = rawInput.financingMode !== "tpo-lease" && year === 13 ? 1800 : 0;
+    totalAllInSolarCost += financingOutflowUsd + maintenanceReserveUsd;
+
+    const annualNetCashFlowUsd = avoidedUtilityUsd + srecRevenueUsd - financingOutflowUsd - maintenanceReserveUsd;
+    prevCum = cumulative;
+    cumulative += annualNetCashFlowUsd;
+
+    if (paybackYears === null && cumulative >= 0) {
+      if (rawInput.financingMode === "cash") {
+        const fraction = annualNetCashFlowUsd > 0 ? Math.max(0, -prevCum / annualNetCashFlowUsd) : 0;
+        paybackYears = roundTo(year - 1 + fraction, 1);
+      } else {
+        // For $0-down loan or TPO, break-even is first year cumulative net cash flow turns and stays positive.
+        paybackYears = year;
+      }
+    }
+
+    schedule.push({
+      year,
+      productionKwh: prodKwh,
+      utilityRateCents: roundTo(rateUsd * 100, 2),
+      utilityBillWithoutSolarUsd,
+      avoidedUtilityUsd,
+      srecRevenueUsd,
+      financingOutflowUsd,
+      maintenanceReserveUsd,
+      annualNetCashFlowUsd,
+      cumulativeCashFlowUsd: Math.round(cumulative),
+    });
+  }
+
+  // Re-verify loan/TPO break-even if cumulative dipped negative later (e.g. heavy dealer fee loan)
+  if (rawInput.financingMode !== "cash") {
+    const lastNegIdx = schedule.map((p) => p.cumulativeCashFlowUsd < 0).lastIndexOf(true);
+    if (lastNegIdx === schedule.length - 1) {
+      paybackYears = null;
+    } else if (lastNegIdx >= 0) {
+      const prevPoint = schedule[lastNegIdx];
+      const nextPoint = schedule[lastNegIdx + 1];
+      const delta = nextPoint.cumulativeCashFlowUsd - prevPoint.cumulativeCashFlowUsd;
+      const frac = delta > 0 ? -prevPoint.cumulativeCashFlowUsd / delta : 0;
+      paybackYears = roundTo(prevPoint.year + frac, 1);
+    } else {
+      paybackYears = 0; // Immediate positive cash flow from Month 1
+    }
+  }
+
+  const solarLcoeCentsKwh =
+    totalProduction25Yr > 0 ? roundTo((totalAllInSolarCost / totalProduction25Yr) * 100, 2) : 0;
+
+  let dealerFeeWarning: string | null = null;
+  if (rawInput.financingMode === "solar-loan" && dealerFeePct >= 15) {
+    dealerFeeWarning = `Dealer-Fee Trap Detected: A ${dealerFeePct}% dealer fee inflates your loan principal by $${dealerFeeTrapUsd.toLocaleString("en-US")} (pushing effective cost from $${cashPpw.toFixed(2)}/W to $${effectiveFinancedPricePerWatt.toFixed(2)}/W). Ask the installer for their cash price and compare a local credit-union or HELOC loan.`;
+  }
+
+  return {
+    state,
+    annualUsageKwh,
+    recommendedSystemKw: actualSystemKw,
+    panelCount,
+    year1ProductionKwh,
+    targetOffsetPct,
+    effectiveBlendedRateCents,
+    grossCashCostUsd,
+    financedPrincipalUsd,
+    dealerFeeTrapUsd,
+    effectiveFinancedPricePerWatt,
+    stateTaxCreditUsd,
+    legacyFederalCreditUsd,
+    totalUpfrontIncentivesUsd,
+    netCashCostUsd,
+    monthlyLoanOrLeasePaymentUsd: Math.round(monthlyPaymentYear1),
+    totalFinancingCost25YrUsd: Math.round(totalFinancing25Yr),
+    paybackYears,
+    year1SavingsUsd: schedule[0]?.annualNetCashFlowUsd ?? 0,
+    netSavings25YrUsd: Math.round(cumulative),
+    utilityCostWithoutSolar25YrUsd: Math.round(totalUtilityWithoutSolar),
+    solarLcoeCentsKwh,
+    dealerFeeWarning,
+    schedule,
+  };
+}
+
+export function serializeSolarInputToParams(input: SolarPaybackInput): URLSearchParams {
+  const p = new URLSearchParams();
+  p.set("st", input.stateCode);
+  p.set("um", input.usageMode);
+  p.set("bill", String(Math.round(input.monthlyElectricBillUsd)));
+  p.set("kwh", String(Math.round(input.annualKwhOverride)));
+  p.set("roof", input.roofCondition);
+  p.set("fin", input.financingMode);
+  p.set("ppw", input.cashPricePerWatt.toFixed(2));
+  p.set("rate", input.utilityRateCentsKwh.toFixed(2));
+  p.set("inf", input.utilityInflationPct.toFixed(1));
+  if (input.financingMode === "solar-loan") {
+    p.set("apr", input.loanAprPct.toFixed(2));
+    p.set("term", String(input.loanTermYears));
+    p.set("df", String(input.dealerFeePct));
+  }
+  if (input.extraStateUtilityRebateUsd > 0) {
+    p.set("reb", String(Math.round(input.extraStateUtilityRebateUsd)));
+  }
+  if (input.pairedWithBatterySelfConsumption) {
+    p.set("bat", "1");
+  }
+  if (input.includeLegacy25dCredit) {
+    p.set("itc25", "1");
+  }
+  return p;
+}
+
+export function parseSolarInputFromParams(params: URLSearchParams): SolarPaybackInput {
+  const st = params.get("st") || "CA";
+  const base = buildDefaultSolarInput(st);
+  const num = (key: string, fallback: number): number => {
+    const raw = params.get(key);
+    if (raw === null || raw === "") return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const roofRaw = params.get("roof");
+  const finRaw = params.get("fin");
+  const umRaw = params.get("um");
+
+  return {
+    ...base,
+    usageMode: umRaw === "annual-kwh" ? "annual-kwh" : "monthly-bill",
+    monthlyElectricBillUsd: clamp(num("bill", base.monthlyElectricBillUsd), 35, 2500),
+    annualKwhOverride: clamp(num("kwh", base.annualKwhOverride), 1500, 60_000),
+    roofCondition:
+      roofRaw && roofRaw in ROOF_FACTORS ? (roofRaw as RoofCondition) : base.roofCondition,
+    financingMode:
+      finRaw === "cash" || finRaw === "solar-loan" || finRaw === "tpo-lease"
+        ? finRaw
+        : base.financingMode,
+    cashPricePerWatt: clamp(num("ppw", base.cashPricePerWatt), 1.5, 8.0),
+    utilityRateCentsKwh: clamp(num("rate", base.utilityRateCentsKwh), 5, 80),
+    utilityInflationPct: clamp(num("inf", base.utilityInflationPct), 0, 12),
+    loanAprPct: clamp(num("apr", base.loanAprPct), 0, 20),
+    loanTermYears: Math.round(clamp(num("term", base.loanTermYears), 5, 25)),
+    dealerFeePct: clamp(num("df", base.dealerFeePct), 0, 45),
+    extraStateUtilityRebateUsd: clamp(num("reb", base.extraStateUtilityRebateUsd), 0, 40_000),
+    pairedWithBatterySelfConsumption: params.has("bat")
+      ? params.get("bat") === "1"
+      : base.pairedWithBatterySelfConsumption,
+    includeLegacy25dCredit: params.get("itc25") === "1",
+  };
+}
