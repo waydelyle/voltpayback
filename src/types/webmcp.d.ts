@@ -1,7 +1,6 @@
 // WebMCP imperative API types (W3C WebML CG draft, 2 Dec 2026).
 // Tools register on `document.modelContext` and unregister by aborting the
-// AbortSignal passed to `registerTool`. `navigator.modelContext`,
-// `provideContext`, `clearContext` and `unregisterTool` were removed from the spec.
+// AbortSignal passed to `registerTool` (the spec has no separate unregister method).
 import "react";
 
 export interface WebMcpToolAnnotations {
