@@ -29,7 +29,7 @@ export default function ContactPage() {
       <h1 className="font-display text-3xl font-bold tracking-tight text-[#14181f]">
         Contact VoltPayback
       </h1>
-      <div className="mt-6 rounded-xl border border-[#dfd9cc] bg-white p-6">
+      <div className="mt-6 vp-card p-6">
         <div className="flex items-start gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#14181f] text-[#f59e0b]">
             <Mail className="h-5 w-5" />

@@ -28,7 +28,7 @@ export default function TermsPage() {
       <h1 className="font-display text-3xl font-bold tracking-tight text-[#14181f]">
         Terms of Use &amp; Informational Energy Modeling Disclaimer
       </h1>
-      <div className="mt-6 space-y-5 rounded-xl border border-[#dfd9cc] bg-white p-6 text-sm leading-relaxed text-[#3e4652]">
+      <div className="mt-6 space-y-5 vp-card p-6 text-sm leading-relaxed text-[#3e4652]">
         <section>
           <h2 className="font-display text-lg font-bold text-[#14181f]">
             1. Informational Estimates Only

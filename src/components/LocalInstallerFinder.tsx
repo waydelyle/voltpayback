@@ -81,7 +81,7 @@ export function LocalInstallerFinder({
   }
 
   return (
-    <section className="no-print mt-12 rounded-xl border border-[#dfd9cc] bg-white p-5 sm:p-7">
+    <section className="no-print mt-12 vp-card p-5 sm:p-7">
       <div className="flex items-start gap-3">
         <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#14181f] text-[#f59e0b]">
           <MapPin className="h-5 w-5" />
@@ -94,7 +94,7 @@ export function LocalInstallerFinder({
 
       <form onSubmit={handleSearch} className="mt-5 grid gap-3 sm:grid-cols-12">
         <div className="sm:col-span-5">
-          <label htmlFor={`city-${trade}`} className="block text-xs font-semibold uppercase tracking-wider text-[#47505e]">
+          <label htmlFor={`city-${trade}`} className="vp-label">
             City or ZIP Code
           </label>
           <input
@@ -103,18 +103,18 @@ export function LocalInstallerFinder({
             value={city}
             onChange={(e) => setCity(e.target.value)}
             placeholder="e.g. Austin or 78704"
-            className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 text-sm text-[#14181f] focus:border-[#d97706] focus:bg-white focus:outline-none"
+            className="mt-1.5 vp-field px-3 text-sm text-[#14181f] focus:border-[#d97706] focus:bg-white focus:outline-none"
           />
         </div>
         <div className="sm:col-span-4">
-          <label htmlFor={`state-${trade}`} className="block text-xs font-semibold uppercase tracking-wider text-[#47505e]">
+          <label htmlFor={`state-${trade}`} className="vp-label">
             State
           </label>
           <select
             id={`state-${trade}`}
             value={stateCode}
             onChange={(e) => setStateCode(e.target.value)}
-            className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 text-sm text-[#14181f]"
+            className="mt-1.5 vp-field px-3 text-sm text-[#14181f]"
           >
             {ALL_STATES.map((s) => (
               <option key={s.code} value={s.code}>
@@ -158,7 +158,7 @@ export function LocalInstallerFinder({
                   href={inst.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group flex flex-col justify-between rounded-xl border border-[#dfd9cc] bg-white p-4 hover:border-[#d97706] transition-colors"
+                  className="group flex flex-col justify-between vp-card p-4 hover:border-[#d97706] transition-colors"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">

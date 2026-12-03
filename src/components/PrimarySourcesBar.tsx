@@ -25,24 +25,29 @@ const SOURCES = [
 
 export function PrimarySourcesBar() {
   return (
-    <section className="no-print mt-10 rounded-xl border border-[#dfd9cc] bg-[#efece4]/60 p-5">
-      <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#646e7d]">
-        Authoritative Federal &amp; Engineering Data Sources
+    <section className="no-print mt-12">
+      <div className="vp-eyebrow flex items-center gap-3 text-[#646e7d]">
+        <span className="shrink-0">Primary federal &amp; engineering sources</span>
+        <span aria-hidden="true" className="h-px flex-1 bg-[#dfd9cc]" />
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {SOURCES.map((s) => (
-          <a
-            key={s.href}
-            href={s.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#dfd9cc] bg-white px-3 py-2 text-xs font-medium text-[#14181f] hover:border-[#d97706] hover:text-[#b45309]"
-          >
-            <span>{s.label}</span>
-            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#646e7d]" />
-          </a>
+      <ol className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {SOURCES.map((s, idx) => (
+          <li key={s.href}>
+            <a
+              href={s.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="vp-card group flex min-h-[52px] items-center gap-3 px-3.5 py-2.5 text-[13px] font-medium leading-snug text-[#14181f]"
+            >
+              <span className="font-mono text-[11px] tabular-nums text-[#b45309]">
+                {String(idx + 1).padStart(2, "0")}
+              </span>
+              <span className="flex-1">{s.label}</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#8f98a6] transition-colors group-hover:text-[#b45309]" />
+            </a>
+          </li>
         ))}
-      </div>
+      </ol>
     </section>
   );
 }

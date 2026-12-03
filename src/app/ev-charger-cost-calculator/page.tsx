@@ -1,7 +1,9 @@
 import { EvChargerCalculator } from "@/components/calculators/EvChargerCalculator";
 import { FaqSection } from "@/components/FaqSection";
 import { JsonLd } from "@/components/JsonLd";
+import { PageMasthead } from "@/components/PageMasthead";
 import { PrimarySourcesBar } from "@/components/PrimarySourcesBar";
+import { FEED_METADATA } from "@/lib/energy/benchmarks";
 import { buildConnectedGraph, buildPageMetadata } from "@/lib/seo";
 
 const TITLE = "Level 2 EV Charger Installation Cost Calculator";
@@ -48,18 +50,25 @@ export default function EvChargerCostPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <JsonLd data={graph} />
-      <section className="mb-8 border-b border-[#dfd9cc] pb-6">
-        <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#0f766e]">
-          240V 40A / 50A / 60A Circuits · NEC 625.41 · State EIA Electricity Rates
-        </div>
-        <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#14181f] sm:text-4xl">
-          Level 2 EV Charger Installation Cost &amp; Gas Savings Calculator
-        </h1>
-        <p className="mt-2.5 max-w-3xl text-base text-[#47505e]">
-          Itemize 240V EVSE hardware, copper wire run, permits, trenching, and smart EVEMS vs 200A
-          panel upgrades—then calculate per-mile EV vs gasoline savings in your state.
-        </p>
-      </section>
+      <PageMasthead
+        folio="Studio 04"
+        section="EV Charger"
+        accent="emerald"
+        kicker={<>240V 40A / 50A / 60A Circuits · NEC 625.41 · State EIA Electricity Rates</>}
+        title={<>Level 2 EV Charger Installation Cost &amp; Gas Savings Calculator</>}
+        deck={
+          <>
+            Itemize 240V EVSE hardware, copper wire run, permits, trenching, and smart EVEMS vs 200A
+            panel upgrades—then calculate per-mile EV vs gasoline savings in your state.
+          </>
+        }
+        specs={[
+          { label: "Circuit tiers", value: "40 / 50 / 60 A" },
+          { label: "Supply", value: "240 V Level 2" },
+          { label: "Continuous load", value: "80% of breaker" },
+          { label: "U.S. avg rate", value: `${FEED_METADATA.electricity.usAverageCentsKwh}¢/kWh`, tone: "emerald" },
+        ]}
+      />
 
       <EvChargerCalculator />
       <FaqSection items={FAQS} />

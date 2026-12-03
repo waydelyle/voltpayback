@@ -56,16 +56,16 @@ export function BatteryBackupCalculator() {
   return (
     <div>
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-5 space-y-5 rounded-xl border border-[#dfd9cc] bg-white p-5 sm:p-6">
+        <div className="min-w-0 space-y-5 vp-card p-5 sm:p-6 lg:col-span-5 lg:self-start">
           <div>
-            <span className="block text-xs font-semibold uppercase tracking-wider text-[#47505e]">
+            <span className="vp-label">
               Backup Panel Scope
             </span>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => switchScope("critical-loads")}
-                className={`min-h-[44px] rounded-lg border text-xs font-semibold ${
+                className={`vp-choice rounded-lg border px-2 text-xs font-semibold ${
                   scope === "critical-loads"
                     ? "border-[#14181f] bg-[#14181f] text-white"
                     : "border-[#dfd9cc] bg-[#f7f5f0] text-[#3e4652]"
@@ -76,7 +76,7 @@ export function BatteryBackupCalculator() {
               <button
                 type="button"
                 onClick={() => switchScope("whole-home")}
-                className={`min-h-[44px] rounded-lg border text-xs font-semibold ${
+                className={`vp-choice rounded-lg border px-2 text-xs font-semibold ${
                   scope === "whole-home"
                     ? "border-[#14181f] bg-[#14181f] text-white"
                     : "border-[#dfd9cc] bg-[#f7f5f0] text-[#3e4652]"
@@ -88,7 +88,7 @@ export function BatteryBackupCalculator() {
           </div>
 
           <div>
-            <span className="block text-xs font-semibold uppercase tracking-wider text-[#47505e]">
+            <span className="vp-label">
               Backed-Up Circuits (Running + Motor Surge)
             </span>
             <div className="mt-2 space-y-1.5">
@@ -121,9 +121,9 @@ export function BatteryBackupCalculator() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 border-t border-[#efece4] pt-4">
+          <div className="grid grid-cols-2 items-end gap-3 border-t border-[#efece4] pt-4">
             <div>
-              <label htmlFor="bat-days" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="bat-days" className="vp-label">
                 Outage Autonomy (Days)
               </label>
               <input
@@ -134,11 +134,11 @@ export function BatteryBackupCalculator() {
                 max={4}
                 value={autonomyDays}
                 onChange={(e) => setAutonomyDays(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
             <div>
-              <label htmlFor="bat-solar" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="bat-solar" className="vp-label">
                 Paired Solar (kW DC)
               </label>
               <input
@@ -149,14 +149,14 @@ export function BatteryBackupCalculator() {
                 max={20}
                 value={pairedSolarKw}
                 onChange={(e) => setPairedSolarKw(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-end gap-3">
             <div>
-              <label htmlFor="tou-peak" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="tou-peak" className="vp-label">
                 TOU Peak Rate (¢/kWh)
               </label>
               <input
@@ -166,11 +166,11 @@ export function BatteryBackupCalculator() {
                 max={95}
                 value={touPeakCents}
                 onChange={(e) => setTouPeakCents(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
             <div>
-              <label htmlFor="tou-off" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="tou-off" className="vp-label">
                 TOU Off-Peak (¢/kWh)
               </label>
               <input
@@ -180,14 +180,14 @@ export function BatteryBackupCalculator() {
                 max={60}
                 value={touOffPeakCents}
                 onChange={(e) => setTouOffPeakCents(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-end gap-3">
             <div>
-              <label htmlFor="bat-cost" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="bat-cost" className="vp-label">
                 Installed Cost ($/kWh)
               </label>
               <input
@@ -198,11 +198,11 @@ export function BatteryBackupCalculator() {
                 max={1800}
                 value={costPerKwh}
                 onChange={(e) => setCostPerKwh(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
             <div>
-              <label htmlFor="bat-rebate" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="bat-rebate" className="vp-label">
                 Utility VPP / SGIP Rebate ($)
               </label>
               <input
@@ -213,47 +213,47 @@ export function BatteryBackupCalculator() {
                 max={20000}
                 value={utilityRebate}
                 onChange={(e) => setUtilityRebate(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
           </div>
         </div>
 
-        <div className="lg:col-span-7 space-y-5">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-[#dfd9cc] bg-white p-4">
-              <div className="font-mono text-[11px] uppercase text-[#646e7d]">Recommended Bank</div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-[#14181f]">
+        <div className="min-w-0 lg:col-span-7 space-y-5">
+          <div className="vp-kpi-grid grid-cols-2 lg:grid-cols-4">
+            <div className="vp-card p-4">
+              <div className="vp-kpi-label">Recommended Bank</div>
+              <div className="vp-kpi-value text-[#14181f]">
                 {result.recommendedNameplateKwh} kWh
               </div>
-              <div className="mt-0.5 text-xs text-[#646e7d]">
+              <div className="vp-kpi-sub">
                 {result.recommendedUnitCount} × 13.5 kWh LFP
               </div>
             </div>
-            <div className="rounded-xl border border-[#dfd9cc] bg-white p-4">
-              <div className="font-mono text-[11px] uppercase text-[#646e7d]">Peak Surge Power</div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-[#b45309]">
+            <div className="vp-card p-4">
+              <div className="vp-kpi-label">Peak Surge Power</div>
+              <div className="vp-kpi-value text-[#b45309]">
                 {result.peakSurgeKw} kW
               </div>
-              <div className="mt-0.5 text-xs text-[#646e7d]">
+              <div className="vp-kpi-sub">
                 {result.continuousInverterKw} kW continuous
               </div>
             </div>
-            <div className="rounded-xl border border-[#dfd9cc] bg-white p-4">
-              <div className="font-mono text-[11px] uppercase text-[#646e7d]">Est. Net Installed</div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-[#14181f]">
+            <div className="vp-card p-4">
+              <div className="vp-kpi-label">Est. Net Installed</div>
+              <div className="vp-kpi-value text-[#14181f]">
                 ${result.netInstalledCostUsd.toLocaleString("en-US")}
               </div>
-              <div className="mt-0.5 text-xs text-[#646e7d]">
+              <div className="vp-kpi-sub">
                 Daily load: {result.dailyEnergyKwh} kWh/d
               </div>
             </div>
-            <div className="rounded-xl border border-[#dfd9cc] bg-white p-4">
-              <div className="font-mono text-[11px] uppercase text-[#646e7d]">TOU Savings / Payback</div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-[#0f766e]">
+            <div className="vp-card p-4">
+              <div className="vp-kpi-label">TOU Savings / Payback</div>
+              <div className="vp-kpi-value text-[#0f766e]">
                 ${result.touAnnualSavingsUsd.toLocaleString("en-US")}/yr
               </div>
-              <div className="mt-0.5 text-xs text-[#646e7d]">
+              <div className="vp-kpi-sub">
                 {result.touPaybackYears !== null ? `${result.touPaybackYears} yr TOU payback` : "Backup resilience only"}
               </div>
             </div>
@@ -261,7 +261,7 @@ export function BatteryBackupCalculator() {
 
           <TouLoadShiftChart profile={result.touHourlyProfile} />
 
-          <div className="rounded-xl border border-[#dfd9cc] bg-white p-5">
+          <div className="vp-card p-5">
             <h3 className="font-display text-sm font-bold text-[#14181f]">
               Engineering Sizing Breakdown (90% LFP DoD · 90% Round-Trip Efficiency)
             </h3>

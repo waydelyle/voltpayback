@@ -28,7 +28,7 @@ export default function AboutPage() {
       <h1 className="font-display text-3xl font-bold tracking-tight text-[#14181f]">
         About VoltPayback
       </h1>
-      <div className="mt-6 space-y-4 rounded-xl border border-[#dfd9cc] bg-white p-6 text-sm leading-relaxed text-[#3e4652]">
+      <div className="mt-6 space-y-4 vp-card p-6 text-sm leading-relaxed text-[#3e4652]">
         <p>
           <strong>VoltPayback</strong> is an independent home-energy modeling studio built to help
           U.S. homeowners evaluate rooftop solar, home battery storage, residential propane fills,
@@ -48,7 +48,7 @@ export default function AboutPage() {
         </p>
         <p>
           Questions, utility tariff corrections, or bug reports can be sent directly to{" "}
-          <a href="mailto:hello@voltpayback.com" className="font-semibold text-[#b45309] underline">
+          <a href="mailto:hello@voltpayback.com" className="inline-flex min-h-[44px] items-center align-middle font-semibold text-[#b45309] underline underline-offset-4">
             hello@voltpayback.com
           </a>
           .

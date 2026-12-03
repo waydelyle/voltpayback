@@ -1,6 +1,7 @@
 import { BatteryBackupCalculator } from "@/components/calculators/BatteryBackupCalculator";
 import { FaqSection } from "@/components/FaqSection";
 import { JsonLd } from "@/components/JsonLd";
+import { PageMasthead } from "@/components/PageMasthead";
 import { PrimarySourcesBar } from "@/components/PrimarySourcesBar";
 import { buildConnectedGraph, buildPageMetadata } from "@/lib/seo";
 
@@ -48,18 +49,25 @@ export default function BatteryBackupPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <JsonLd data={graph} />
-      <section className="mb-8 border-b border-[#dfd9cc] pb-6">
-        <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#0f766e]">
-          LFP Storage Sizing · Continuous &amp; Surge kW · TOU Peak Shaving
-        </div>
-        <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#14181f] sm:text-4xl">
-          Home Battery Storage &amp; Whole-Home Backup Sizing Calculator
-        </h1>
-        <p className="mt-2.5 max-w-3xl text-base text-[#47505e]">
-          Select critical loads or whole-home circuits to size usable kWh capacity, verify AC and
-          well-pump peak surge kW, and calculate Time-of-Use (TOU) peak-shaving payback.
-        </p>
-      </section>
+      <PageMasthead
+        folio="Studio 02"
+        section="Battery Backup"
+        accent="emerald"
+        kicker={<>LFP Storage Sizing · Continuous &amp; Surge kW · TOU Peak Shaving</>}
+        title={<>Home Battery Storage &amp; Whole-Home Backup Sizing Calculator</>}
+        deck={
+          <>
+            Select critical loads or whole-home circuits to size usable kWh capacity, verify AC and
+            well-pump peak surge kW, and calculate Time-of-Use (TOU) peak-shaving payback.
+          </>
+        }
+        specs={[
+          { label: "Chemistry", value: "LFP · 90% DoD" },
+          { label: "Round-trip eff.", value: "90% AC-to-AC" },
+          { label: "Module size", value: "13.5 kWh" },
+          { label: "Peak window", value: "4–9 PM", tone: "amber" },
+        ]}
+      />
 
       <BatteryBackupCalculator />
       <FaqSection items={FAQS} />

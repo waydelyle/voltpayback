@@ -1,7 +1,9 @@
 import { HeatPumpCalculator } from "@/components/calculators/HeatPumpCalculator";
 import { FaqSection } from "@/components/FaqSection";
 import { JsonLd } from "@/components/JsonLd";
+import { PageMasthead } from "@/components/PageMasthead";
 import { PrimarySourcesBar } from "@/components/PrimarySourcesBar";
+import { FEED_METADATA } from "@/lib/energy/benchmarks";
 import { buildConnectedGraph, buildPageMetadata } from "@/lib/seo";
 
 const TITLE = "Heat Pump vs Gas & Propane Payback Calculator";
@@ -48,18 +50,25 @@ export default function HeatPumpPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <JsonLd data={graph} />
-      <section className="mb-8 border-b border-[#dfd9cc] pb-6">
-        <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#b45309]">
-          COP / HSPF2 vs AFUE · Delivered $/MMBtu · Live State EIA Electricity, Gas &amp; Propane
-        </div>
-        <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#14181f] sm:text-4xl">
-          Heat Pump vs Natural Gas &amp; Propane Operating Cost Calculator
-        </h1>
-        <p className="mt-2.5 max-w-3xl text-base text-[#47505e]">
-          Benchmark delivered cost per million BTU, annual heating bills, 15-year cumulative spend,
-          and net payback after state HOMES/HEAR and utility rebates.
-        </p>
-      </section>
+      <PageMasthead
+        folio="Studio 05"
+        section="Heat Pump vs Gas"
+        accent="amber"
+        kicker={<>COP / HSPF2 vs AFUE · Delivered $/MMBtu · Live State EIA Electricity, Gas &amp; Propane</>}
+        title={<>Heat Pump vs Natural Gas &amp; Propane Operating Cost Calculator</>}
+        deck={
+          <>
+            Benchmark delivered cost per million BTU, annual heating bills, 15-year cumulative spend,
+            and net payback after state HOMES/HEAR and utility rebates.
+          </>
+        }
+        specs={[
+          { label: "Electricity", value: "3,412 BTU/kWh", tone: "emerald" },
+          { label: "Natural gas", value: "100,000 BTU/therm" },
+          { label: "Propane", value: "91,500 BTU/gal", tone: "amber" },
+          { label: "U.S. gas avg", value: `$${FEED_METADATA.natGas.usAverageUsdTherm.toFixed(2)}/therm` },
+        ]}
+      />
 
       <HeatPumpCalculator />
       <FaqSection items={FAQS} />

@@ -28,7 +28,7 @@ export default function PrivacyPage() {
       <h1 className="font-display text-3xl font-bold tracking-tight text-[#14181f]">
         Privacy Policy &amp; AI Processing Disclosure
       </h1>
-      <div className="mt-6 space-y-5 rounded-xl border border-[#dfd9cc] bg-white p-6 text-sm leading-relaxed text-[#3e4652]">
+      <div className="mt-6 space-y-5 vp-card p-6 text-sm leading-relaxed text-[#3e4652]">
         <section>
           <h2 className="font-display text-lg font-bold text-[#14181f]">
             1. Client-Side Calculators
@@ -75,7 +75,7 @@ export default function PrivacyPage() {
             VoltPayback uses Vercel Web Analytics to measure aggregate, cookie-free page traffic. We
             do not run third-party advertising trackers or sell visitor data. For privacy requests,
             email{" "}
-            <a href="mailto:hello@voltpayback.com" className="font-semibold text-[#b45309] underline">
+            <a href="mailto:hello@voltpayback.com" className="inline-flex min-h-[44px] items-center align-middle font-semibold text-[#b45309] underline underline-offset-4">
               hello@voltpayback.com
             </a>
             .

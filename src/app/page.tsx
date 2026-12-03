@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BatteryCharging, Flame, PlugZap, Sun, ThermometerSun } from "lucide-react";
+import { ArrowUpRight, BatteryCharging, Flame, PlugZap, ThermometerSun } from "lucide-react";
 import { SolarPaybackCalculator } from "@/components/calculators/SolarPaybackCalculator";
 import { FaqSection } from "@/components/FaqSection";
 import { JsonLd } from "@/components/JsonLd";
+import { PageMasthead } from "@/components/PageMasthead";
 import { PrimarySourcesBar } from "@/components/PrimarySourcesBar";
 import { FEED_METADATA } from "@/lib/energy/benchmarks";
 import { buildConnectedGraph, SITE_URL } from "@/lib/seo";
@@ -100,66 +101,69 @@ export default function HomePage() {
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <JsonLd data={graph} />
 
-      {/* Editorial Hero */}
-      <section className="no-print mb-8 border-b border-[#dfd9cc] pb-7">
-        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#646e7d]">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#14181f] px-3 py-1 text-[#f59e0b]">
-            <Sun className="h-3.5 w-3.5" />
-            Live EIA {FEED_METADATA.electricity.periodLabel} · U.S. Avg {FEED_METADATA.electricity.usAverageCentsKwh}¢/kWh
-          </span>
-          <span className="rounded-full border border-[#dfd9cc] bg-white px-3 py-1 text-[#0f766e]">
-            2026 IRS FS-2025-05 Accurate
-          </span>
-        </div>
-
-        <h1 className="mt-4 font-display text-3xl font-bold tracking-tight text-[#14181f] sm:text-4xl lg:text-[2.65rem] lg:leading-[1.08]">
-          50-State Home Solar Cost, Dealer-Fee &amp; 25-Year Payback Studio
-        </h1>
-        <p className="mt-3 max-w-3xl text-base leading-relaxed text-[#47505e]">
-          Model realistic residential solar sizing, 2026 state incentives and net-metering tariffs,
-          expose hidden 15–35% solar-loan dealer fees, print a proposal audit sheet, or scan an
-          installer quote against live U.S. EIA &amp; NREL benchmarks.
-        </p>
-      </section>
+      {/* Editorial Masthead */}
+      <PageMasthead
+        noPrint
+        folio="Studio 01"
+        section="Solar Payback"
+        kicker={<>Live EIA {FEED_METADATA.electricity.periodLabel} · NREL PVWatts</>}
+        title={<>50-State Home Solar Cost, Dealer-Fee &amp; 25-Year Payback Studio</>}
+        deck={
+          <>
+            Model realistic residential solar sizing, 2026 state incentives and net-metering tariffs,
+            expose hidden 15–35% solar-loan dealer fees, print a proposal audit sheet, or scan an
+            installer quote against live U.S. EIA &amp; NREL benchmarks.
+          </>
+        }
+        specs={[
+          { label: "U.S. avg rate", value: `${FEED_METADATA.electricity.usAverageCentsKwh}¢/kWh` },
+          { label: "EIA period", value: FEED_METADATA.electricity.periodLabel },
+          { label: "Fed. §25D (owned)", value: "Expired 12/31/25", tone: "coral" },
+          { label: "Tax basis", value: "IRS FS-2025-05", tone: "emerald" },
+        ]}
+      />
 
       <SolarPaybackCalculator />
 
       {/* Companion Home Energy Calculators */}
-      <section className="no-print mt-12">
-        <div className="flex items-baseline justify-between gap-4">
-          <h2 className="font-display text-xl font-bold tracking-tight text-[#14181f]">
+      <section className="no-print mt-14 sm:mt-16">
+        <div className="flex items-end justify-between gap-4 border-b-2 border-[#14181f] pb-3">
+          <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-[#14181f] sm:text-2xl">
             Complete Home Electrification &amp; Fuel Calculators
           </h2>
-          <Link href="/methodology" className="text-xs font-mono text-[#b45309] hover:underline">
-            View formulas →
+          <Link
+            href="/methodology"
+            className="-mb-2 inline-flex min-h-[44px] shrink-0 items-center gap-1 font-mono text-xs font-medium text-[#b45309] underline-offset-4 hover:underline"
+          >
+            <span className="whitespace-nowrap">View formulas</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
         </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {HUB_CARDS.map((card) => {
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {HUB_CARDS.map((card, idx) => {
             const Icon = card.icon;
             return (
-              <Link
-                key={card.href}
-                href={card.href}
-                className="group flex flex-col justify-between rounded-xl border border-[#dfd9cc] bg-white p-5 hover:border-[#d97706] transition-colors"
-              >
+              <Link key={card.href} href={card.href} className="vp-card group flex flex-col justify-between p-5">
                 <div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#f7f5f0] text-[#b45309] group-hover:bg-[#14181f] group-hover:text-[#f59e0b]">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] text-[#b45309] transition-colors group-hover:border-[#14181f] group-hover:bg-[#14181f] group-hover:text-[#f59e0b]">
                       <Icon className="h-5 w-5" />
                     </div>
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#0f766e]">
-                      {card.tag}
+                    <span className="font-mono text-[11px] font-medium tabular-nums text-[#8f98a6]">
+                      {String(idx + 2).padStart(2, "0")}
                     </span>
                   </div>
-                  <h3 className="mt-3 font-display text-base font-bold text-[#14181f] group-hover:text-[#b45309]">
+                  <div className="mt-4 font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-[#0f766e]">
+                    {card.tag}
+                  </div>
+                  <h3 className="mt-1.5 font-display text-[17px] font-bold leading-snug tracking-[-0.015em] text-[#14181f]">
                     {card.title}
                   </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#47505e]">{card.desc}</p>
+                  <p className="mt-2 text-[13px] leading-relaxed text-[#47505e]">{card.desc}</p>
                 </div>
-                <div className="mt-4 inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#14181f] group-hover:text-[#b45309]">
+                <div className="mt-5 flex items-center justify-between border-t border-[#efece4] pt-3 font-mono text-xs font-semibold text-[#14181f] transition-colors group-hover:text-[#b45309]">
                   <span>Open studio</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
                 </div>
               </Link>
             );

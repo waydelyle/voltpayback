@@ -14,16 +14,20 @@
   --ink-secondary: #47505e;
   --ink-muted: #646e7d;
   --border-hairline: #dfd9cc;
+  --border-strong: #c7beab;
   --accent-amber: #d97706;
   --accent-amber-deep: #b45309;
   --accent-emerald: #0f766e;
   --accent-danger: #b91c1c;
+  --shadow-card: 0 1px 0 rgba(20, 24, 31, 0.03), 0 1px 2px rgba(20, 24, 31, 0.04);
+  --shadow-lift: 0 1px 0 rgba(20, 24, 31, 0.04), 0 10px 24px -14px rgba(20, 24, 31, 0.28);
 }
 
 html {
   scroll-behavior: smooth;
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -32,6 +36,19 @@ body {
   font-family: var(--font-sans);
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: #fde68a;
+  color: var(--ink-primary);
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
 
 .tabular-nums {
@@ -44,25 +61,533 @@ body {
 
 .font-mono-num {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "zero" 1;
+}
+
+/* ---------------------------------------------------------------------------
+   Focus — one consistent amber instrument ring across every control
+--------------------------------------------------------------------------- */
+:where(a, button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-amber-deep);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+:where(button, summary, select, label[class*="cursor-pointer"]) {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+@layer components {
+/* ---------------------------------------------------------------------------
+   Surfaces
+--------------------------------------------------------------------------- */
+.vp-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  box-shadow: var(--shadow-card);
+}
+
+a.vp-card,
+.vp-card-interactive {
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+@media (hover: hover) {
+  a.vp-card:hover,
+  .vp-card-interactive:hover {
+    border-color: var(--accent-amber);
+    box-shadow: var(--shadow-lift);
+    transform: translateY(-1px);
+  }
+}
+
+/* Architectural double rule: heavy ink line over a hairline, like a drawing title block */
+.vp-rule-double {
+  border: 0;
+  height: 5px;
+  border-top: 2px solid var(--ink-primary);
+  border-bottom: 1px solid var(--ink-primary);
+}
+
+/* Faint drafting grid that fades out toward the bottom-right of the masthead */
+.vp-blueprint {
+  position: relative;
+  isolation: isolate;
+}
+
+.vp-blueprint::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(20, 24, 31, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 24, 31, 0.055) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: linear-gradient(115deg, transparent 38%, #000 100%);
+  mask-image: linear-gradient(115deg, transparent 38%, #000 100%);
+}
+
+.vp-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------------------------
+   KPI telemetry strip — one instrument panel divided by hairlines
+--------------------------------------------------------------------------- */
+.vp-kpi-grid {
+  display: grid;
+  gap: 1px;
+  background: var(--border-hairline);
+  border: 1px solid var(--border-hairline);
+  border-top: 2px solid var(--ink-primary);
+  border-radius: 3px 3px 10px 10px;
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+
+.vp-kpi-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.35;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.vp-kpi-value {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "zero" 1;
+  font-size: 1.25rem;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .vp-kpi-value {
+    font-size: 1.5rem;
+  }
+}
+
+.vp-kpi-sub {
+  margin-top: 5px;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------------------------------------------------------------------------
+   Form controls
+--------------------------------------------------------------------------- */
+.vp-label {
+  display: block;
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+}
+
+.vp-field {
+  min-height: 44px;
+  width: 100%;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  box-shadow: inset 0 1px 0 rgba(20, 24, 31, 0.03);
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.vp-field:hover {
+  border-color: var(--border-strong);
+}
+
+.vp-field:focus,
+.vp-field:focus-visible {
+  outline: none;
+  border-color: var(--accent-amber);
+  background-color: var(--bg-surface);
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18);
+}
+
+input[type="number"].vp-field {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"].vp-field::-webkit-outer-spin-button,
+input[type="number"].vp-field::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Segmented control */
+.vp-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 9px;
+  background: var(--bg-canvas);
+}
+
+.vp-seg > button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.vp-seg > button[aria-pressed="true"] {
+  background: var(--ink-primary);
+  color: #ffffff;
+}
+
+/* Option tiles (financing mode, tank size, circuit tier …) */
+.vp-choice {
+  min-height: 44px;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+/* Range slider: 44px hit area, 4px drafted track, ringed thumb.
+   --vp-fill (0–100%) paints the elapsed portion; --vp-range-accent tints it. */
+input[type="range"] {
+  --vp-range-accent: var(--accent-amber);
+  --vp-fill: 50%;
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--vp-range-accent) 0,
+    var(--vp-range-accent) var(--vp-fill),
+    var(--border-hairline) var(--vp-fill),
+    var(--border-hairline) 100%
+  );
+}
+
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-hairline);
+}
+
+input[type="range"]::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--vp-range-accent);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 2px solid var(--ink-primary);
+  box-shadow:
+    0 0 0 3px var(--bg-surface),
+    0 1px 3px rgba(20, 24, 31, 0.35);
+  transition: transform 120ms ease;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 2px solid var(--ink-primary);
+  box-shadow: 0 1px 3px rgba(20, 24, 31, 0.35);
+}
+
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+input[type="range"]:focus-visible {
+  outline: none;
+}
+
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px var(--bg-surface),
+    0 0 0 5px var(--accent-amber-deep);
+}
+
+input[type="range"]:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 3px var(--accent-amber-deep);
+}
+
+/* ---------------------------------------------------------------------------
+   Ledger tables — mono figures, right-aligned numerics, hairline rows
+--------------------------------------------------------------------------- */
+.vp-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.vp-table thead th {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  vertical-align: bottom;
+  border-bottom: 1px solid var(--ink-primary);
+}
+
+@media (min-width: 640px) {
+  .vp-table thead th {
+    white-space: nowrap;
+  }
+}
+
+.vp-table tbody td {
+  white-space: nowrap;
+}
+
+.vp-table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+@media (hover: hover) {
+  .vp-table tbody tr:hover {
+    background: rgba(239, 236, 228, 0.55);
+  }
+}
+
+.vp-table .num {
+  text-align: right;
+}
+
+/* Dotted leader rows for spec lists (label ........ value) */
+.vp-leader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vp-leader > dt {
+  color: var(--ink-muted);
+}
+
+.vp-leader > dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.vp-leader::after {
+  content: "";
+  order: 1;
+  flex: 1 1 12px;
+  min-width: 12px;
+  border-bottom: 1px dotted var(--border-strong);
+  transform: translateY(-3px);
+}
+
+.vp-leader > dt {
+  order: 0;
+}
+
+.vp-leader > dd {
+  order: 2;
+}
+
+} /* end @layer components */
+
+/* Unlayered on purpose: these must win over Tailwind utilities on the same element */
+.vp-kpi-grid > * {
+  min-width: 0;
+  background: var(--bg-surface);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 14px 14px 15px;
+}
+
+@media (min-width: 640px) {
+  .vp-kpi-grid > * {
+    padding: 16px 16px 17px;
+  }
+}
+
+select.vp-field,
+select.vp-select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 2.25rem;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5 6 6.5l5-5' stroke='%2347505E' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.8rem center;
+  background-size: 12px 8px;
+}
+
+input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+
+/* Align label / value / note rows across every cell of a KPI strip */
+@supports (grid-template-rows: subgrid) {
+  .vp-kpi-grid > * {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+    row-gap: 0;
+    align-content: start;
+  }
+}
+
+/* FAQ disclosure */
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.print-only {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Print — Solar Proposal Audit Sheet (US Letter, one to two pages)
+--------------------------------------------------------------------------- */
 @media print {
   @page {
-    margin: 0.55in;
+    margin: 0.5in 0.55in 0.6in;
     size: letter portrait;
   }
+
+  html,
   body {
     background: #ffffff !important;
-    color: #111827 !important;
+    color: #14181f !important;
+    font-size: 11.5px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
+
+  body {
+    min-height: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+
+  main {
+    display: block !important;
+  }
+
   .no-print {
     display: none !important;
   }
+
   .print-only {
     display: block !important;
   }
+
   .print-break-inside-avoid {
     break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-sheet {
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .vp-card,
+  .vp-kpi-grid {
+    box-shadow: none !important;
+    border-color: #b9b2a2 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .vp-kpi-grid {
+    background: #b9b2a2 !important;
+    border-top-color: #14181f !important;
+  }
+
+  .vp-kpi-value {
+    font-size: 1.2rem !important;
+  }
+
+  .vp-table tbody tr:hover {
+    background: transparent !important;
+  }
+
+  a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
   }
 }

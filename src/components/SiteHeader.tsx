@@ -46,32 +46,34 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="no-print sticky top-0 z-40 border-b border-[#dfd9cc] bg-[#f7f5f0]/95 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+    <header className="no-print sticky top-0 z-40 border-b border-[#dfd9cc] bg-[#f7f5f0]/92 backdrop-blur-md supports-[backdrop-filter]:bg-[#f7f5f0]/80">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link
           href="/"
-          className="inline-flex min-h-[44px] items-center gap-2.5 text-[#14181f] hover:opacity-90"
+          aria-label="VoltPayback — Solar Payback Studio home"
+          className="inline-flex min-h-[44px] items-center gap-2.5 text-[#14181f]"
         >
-          <BrandMark />
-          <div className="leading-tight">
-            <span className="font-display text-lg font-bold tracking-tight">VoltPayback</span>
-            <span className="hidden sm:block text-[10px] font-mono uppercase tracking-[0.14em] text-[#646e7d]">
+          <BrandMark className="h-8 w-8" />
+          <span className="leading-none">
+            <span className="block font-display text-[19px] font-bold tracking-[-0.02em]">VoltPayback</span>
+            <span className="mt-1 hidden font-mono text-[9.5px] uppercase tracking-[0.18em] text-[#646e7d] sm:block">
               Home Energy Telemetry
             </span>
-          </div>
+          </span>
         </Link>
 
-        <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
+        <nav aria-label="Primary" className="hidden h-full items-stretch lg:flex">
           {NAV_LINKS.map((item) => {
             const active = pathname === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`min-h-[44px] inline-flex items-center rounded-md px-3 text-sm font-medium transition-colors ${
+                aria-current={active ? "page" : undefined}
+                className={`relative inline-flex min-h-[44px] items-center px-3 text-[13.5px] font-medium tracking-[-0.005em] transition-colors after:absolute after:inset-x-3 after:-bottom-px after:h-[2px] after:origin-left after:transition-transform after:duration-200 ${
                   active
-                    ? "bg-[#14181f] text-[#f7f5f0]"
-                    : "text-[#3e4652] hover:bg-[#efece4] hover:text-[#14181f]"
+                    ? "text-[#14181f] after:scale-x-100 after:bg-[#d97706]"
+                    : "text-[#47505e] after:scale-x-0 after:bg-[#14181f] hover:text-[#14181f] hover:after:scale-x-100"
                 }`}
               >
                 {item.label}
@@ -84,8 +86,9 @@ export function SiteHeader() {
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
+          aria-controls="vp-mobile-nav"
           aria-label="Toggle navigation menu"
-          className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#dfd9cc] bg-white text-[#14181f]"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#dfd9cc] bg-white text-[#14181f] shadow-[0_1px_0_rgba(20,24,31,0.04)] transition-colors hover:border-[#c7beab] lg:hidden"
         >
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
@@ -93,28 +96,35 @@ export function SiteHeader() {
 
       {open && (
         <nav
+          id="vp-mobile-nav"
           aria-label="Mobile"
-          className="lg:hidden border-t border-[#dfd9cc] bg-white px-4 py-3"
+          className="border-t border-[#dfd9cc] bg-white px-4 pb-4 pt-2 shadow-[0_18px_30px_-22px_rgba(20,24,31,0.45)] lg:hidden"
         >
-          <div className="flex flex-col gap-1">
-            {NAV_LINKS.map((item) => {
+          <ol className="mx-auto flex max-w-6xl flex-col divide-y divide-[#efece4]">
+            {NAV_LINKS.map((item, idx) => {
               const active = pathname === item.href;
               return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setOpen(false)}
-                  className={`min-h-[44px] flex items-center rounded-md px-3 text-sm font-medium ${
-                    active
-                      ? "bg-[#14181f] text-white"
-                      : "text-[#2c333d] hover:bg-[#f7f5f0]"
-                  }`}
-                >
-                  {item.label}
-                </Link>
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex min-h-[48px] items-center gap-3 px-1 text-[15px] font-medium ${
+                      active ? "text-[#14181f]" : "text-[#3e4652]"
+                    }`}
+                  >
+                    <span
+                      className={`font-mono text-[11px] tabular-nums ${active ? "text-[#b45309]" : "text-[#8f98a6]"}`}
+                    >
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    <span className="flex-1">{item.label}</span>
+                    {active && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#d97706]" />}
+                  </Link>
+                </li>
               );
             })}
-          </div>
+          </ol>
         </nav>
       )}
     </header>

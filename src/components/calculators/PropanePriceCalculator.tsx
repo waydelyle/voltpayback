@@ -65,14 +65,17 @@ export function PropanePriceCalculator() {
     <div>
       {/* Live EIA Regional Price Strip */}
       <div className="mb-6 grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
-        {PROPANE_REGIONS.slice(0, 5).map((reg) => {
+        {PROPANE_REGIONS.slice(0, 5).map((reg, idx) => {
           const active = reg.id === regionId;
           return (
             <button
               key={reg.id}
               type="button"
               onClick={() => selectRegion(reg.id)}
-              className={`min-h-[68px] rounded-xl border p-3 text-left transition-colors ${
+              aria-pressed={active}
+              className={`min-h-[68px] rounded-[10px] border p-3 text-left shadow-[0_1px_2px_rgba(20,24,31,0.04)] transition-colors ${
+                idx === 0 ? "col-span-2 sm:col-span-1" : ""
+              } ${
                 active
                   ? "border-[#14181f] bg-[#14181f] text-white"
                   : "border-[#dfd9cc] bg-white hover:border-[#d97706]"
@@ -88,16 +91,16 @@ export function PropanePriceCalculator() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-5 space-y-5 rounded-xl border border-[#dfd9cc] bg-white p-5 sm:p-6">
+        <div className="min-w-0 space-y-5 vp-card p-5 sm:p-6 lg:col-span-5 lg:self-start">
           <div>
-            <label htmlFor="prop-state" className="block text-xs font-semibold uppercase tracking-wider text-[#47505e]">
+            <label htmlFor="prop-state" className="vp-label">
               State Benchmark (EIA Weekly SHOPP / PADD)
             </label>
             <select
               id="prop-state"
               value={stateCode}
               onChange={(e) => selectState(e.target.value)}
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 text-sm"
+              className="mt-1.5 vp-field px-3 text-sm"
             >
               {ALL_STATES.map((s) => (
                 <option key={s.code} value={s.code}>
@@ -108,7 +111,7 @@ export function PropanePriceCalculator() {
           </div>
 
           <div>
-            <span className="block text-xs font-semibold uppercase tracking-wider text-[#47505e]">
+            <span className="vp-label">
               ASME Propane Tank Size (80% NFPA 58 Safe Fill)
             </span>
             <div className="mt-2 grid grid-cols-4 gap-2">
@@ -117,7 +120,7 @@ export function PropanePriceCalculator() {
                   key={sz}
                   type="button"
                   onClick={() => setTankSize(sz)}
-                  className={`min-h-[44px] rounded-lg border font-mono-num text-xs font-bold ${
+                  className={`vp-choice rounded-lg border px-1 font-mono-num text-xs font-bold ${
                     tankSize === sz
                       ? "border-[#14181f] bg-[#14181f] text-white"
                       : "border-[#dfd9cc] bg-[#f7f5f0] text-[#14181f]"
@@ -132,9 +135,9 @@ export function PropanePriceCalculator() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-end gap-3">
             <div>
-              <label htmlFor="prop-price" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="prop-price" className="vp-label">
                 Propane Price ($/gal)
               </label>
               <input
@@ -145,11 +148,11 @@ export function PropanePriceCalculator() {
                 max={7.5}
                 value={pricePerGal}
                 onChange={(e) => setPricePerGal(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
             <div>
-              <label htmlFor="prop-gauge" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="prop-gauge" className="vp-label">
                 Current Tank Gauge (%)
               </label>
               <input
@@ -160,14 +163,14 @@ export function PropanePriceCalculator() {
                 step={5}
                 value={currentPct}
                 onChange={(e) => setCurrentPct(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 border-t border-[#efece4] pt-4">
+          <div className="grid grid-cols-2 items-end gap-3 border-t border-[#efece4] pt-4">
             <div>
-              <label htmlFor="prop-sqft" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="prop-sqft" className="vp-label">
                 Heated Home Area (sq ft)
               </label>
               <input
@@ -178,11 +181,11 @@ export function PropanePriceCalculator() {
                 max={7500}
                 value={homeSqft}
                 onChange={(e) => setHomeSqft(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
             <div>
-              <label htmlFor="prop-afue" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="prop-afue" className="vp-label">
                 Furnace Efficiency (AFUE %)
               </label>
               <input
@@ -192,21 +195,21 @@ export function PropanePriceCalculator() {
                 max={97}
                 value={furnaceAfue}
                 onChange={(e) => setFurnaceAfue(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-end gap-3">
             <div>
-              <label htmlFor="prop-climate" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="prop-climate" className="vp-label">
                 Winter Climate
               </label>
               <select
                 id="prop-climate"
                 value={climateZone}
                 onChange={(e) => setClimateZone(e.target.value as ClimateZone)}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 text-sm"
+                className="mt-1.5 vp-field px-3 text-sm"
               >
                 <option value="mild">Mild</option>
                 <option value="moderate">Moderate</option>
@@ -215,7 +218,7 @@ export function PropanePriceCalculator() {
               </select>
             </div>
             <div>
-              <label htmlFor="prop-cop" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="prop-cop" className="vp-label">
                 Comparison Heat Pump COP
               </label>
               <input
@@ -226,45 +229,45 @@ export function PropanePriceCalculator() {
                 max={4.0}
                 value={heatPumpCop}
                 onChange={(e) => setHeatPumpCop(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
           </div>
         </div>
 
-        <div className="lg:col-span-7 space-y-5">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-[#dfd9cc] bg-white p-4">
-              <div className="font-mono text-[11px] uppercase text-[#646e7d]">Tank Fill Cost</div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-[#14181f]">
+        <div className="min-w-0 lg:col-span-7 space-y-5">
+          <div className="vp-kpi-grid grid-cols-2 lg:grid-cols-4">
+            <div className="vp-card p-4">
+              <div className="vp-kpi-label">Tank Fill Cost</div>
+              <div className="vp-kpi-value text-[#14181f]">
                 ${Math.round(result.fillCostUsd).toLocaleString("en-US")}
               </div>
-              <div className="mt-0.5 text-xs text-[#646e7d]">
+              <div className="vp-kpi-sub">
                 {result.gallonsNeeded} gal ({currentPct}% → 80%)
               </div>
             </div>
-            <div className="rounded-xl border border-[#dfd9cc] bg-white p-4">
-              <div className="font-mono text-[11px] uppercase text-[#646e7d]">Peak Winter Burn</div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-[#b45309]">
+            <div className="vp-card p-4">
+              <div className="vp-kpi-label">Peak Winter Burn</div>
+              <div className="vp-kpi-value text-[#b45309]">
                 ${result.peakWinterMonthlyCostUsd}/mo
               </div>
-              <div className="mt-0.5 text-xs text-[#646e7d]">
+              <div className="vp-kpi-sub">
                 ~{result.peakWinterMonthlyGallons} gal/mo · ~{result.daysPerFillPeakWinter}d/fill
               </div>
             </div>
-            <div className="rounded-xl border border-[#dfd9cc] bg-white p-4">
-              <div className="font-mono text-[11px] uppercase text-[#646e7d]">Delivered $/MMBtu</div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-[#14181f]">
+            <div className="vp-card p-4">
+              <div className="vp-kpi-label">Delivered $/MMBtu</div>
+              <div className="vp-kpi-value text-[#14181f]">
                 ${result.deliveredCostPerMmbtuUsd.toFixed(2)}
               </div>
-              <div className="mt-0.5 text-xs text-[#646e7d]">
+              <div className="vp-kpi-sub">
                 Heat pump: ${result.heatPumpCostPerMmbtuUsd.toFixed(2)}
               </div>
             </div>
-            <div className="rounded-xl border border-[#dfd9cc] bg-white p-4">
-              <div className="font-mono text-[11px] uppercase text-[#646e7d]">vs Heat Pump / Yr</div>
+            <div className="vp-card p-4">
+              <div className="vp-kpi-label">vs Heat Pump / Yr</div>
               <div
-                className={`mt-1 font-mono-num text-2xl font-bold ${
+                className={`vp-kpi-value ${
                   result.annualSavingsWithHeatPumpUsd > 0 ? "text-[#0f766e]" : "text-[#b45309]"
                 }`}
               >
@@ -272,7 +275,7 @@ export function PropanePriceCalculator() {
                   ? `Save $${result.annualSavingsWithHeatPumpUsd.toLocaleString("en-US")}`
                   : `Propane -$${Math.abs(result.annualSavingsWithHeatPumpUsd).toLocaleString("en-US")}`}
               </div>
-              <div className="mt-0.5 text-xs text-[#646e7d]">
+              <div className="vp-kpi-sub">
                 Propane: ${result.annualPropaneCostUsd.toLocaleString("en-US")}/yr
               </div>
             </div>
@@ -281,7 +284,7 @@ export function PropanePriceCalculator() {
           <PropaneTrendChart region={activeRegion} />
 
           {/* All PADD Regions Reference Table */}
-          <div className="rounded-xl border border-[#dfd9cc] bg-white p-5">
+          <div className="vp-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display text-sm font-bold text-[#14181f]">
                 Live U.S. EIA Regional Propane Benchmarks ({FEED_METADATA.propane.reportDateLabel})
@@ -289,22 +292,22 @@ export function PropanePriceCalculator() {
               <span className="font-mono text-[11px] text-[#0f766e]">91,500 BTU/gal HHV</span>
             </div>
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="vp-table">
                 <thead>
-                  <tr className="border-b border-[#dfd9cc] font-mono text-[11px] uppercase text-[#646e7d]">
+                  <tr className="border-b border-[#dfd9cc] vp-kpi-label">
                     <th className="py-2 pr-3">EIA PADD Region</th>
-                    <th className="py-2 pr-3">Latest $/Gal</th>
-                    <th className="py-2 pr-3">WoW Delta</th>
-                    <th className="py-2 text-right">500-Gal Fill (20→80%)</th>
+                    <th scope="col" className="num py-2 pr-3">Latest $/Gal</th>
+                    <th scope="col" className="num py-2 pr-3">WoW Delta</th>
+                    <th scope="col" className="num py-2">500-Gal Fill<span className="hidden sm:inline"> (20→80%)</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#efece4] font-mono-num">
                   {PROPANE_REGIONS.map((reg) => (
                     <tr key={reg.id} className={reg.id === regionId ? "bg-[#fffbeb]" : ""}>
-                      <td className="py-2 pr-3 font-sans font-medium text-[#14181f]">{reg.label}</td>
-                      <td className="py-2 pr-3 font-bold">${reg.latestUsdGal.toFixed(3)}</td>
+                      <td className="py-2.5 pr-3 font-sans font-medium text-[#14181f] !whitespace-normal">{reg.label}</td>
+                      <td className="num py-2.5 pr-3 font-bold">${reg.latestUsdGal.toFixed(3)}</td>
                       <td
-                        className={`py-2 pr-3 ${
+                        className={`num py-2.5 pr-3 ${
                           reg.weekOverWeekChangeUsd > 0
                             ? "text-[#b91c1c]"
                             : reg.weekOverWeekChangeUsd < 0
@@ -315,7 +318,7 @@ export function PropanePriceCalculator() {
                         {reg.weekOverWeekChangeUsd >= 0 ? "+" : ""}
                         {reg.weekOverWeekChangeUsd.toFixed(3)}
                       </td>
-                      <td className="py-2 text-right">${Math.round(reg.latestUsdGal * 300).toLocaleString("en-US")}</td>
+                      <td className="num py-2.5">${Math.round(reg.latestUsdGal * 300).toLocaleString("en-US")}</td>
                     </tr>
                   ))}
                 </tbody>

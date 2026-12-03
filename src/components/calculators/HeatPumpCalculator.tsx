@@ -58,16 +58,16 @@ export function HeatPumpCalculator() {
   return (
     <div>
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-5 space-y-4 rounded-xl border border-[#dfd9cc] bg-white p-5 sm:p-6">
+        <div className="min-w-0 space-y-4 vp-card p-5 sm:p-6 lg:col-span-5 lg:self-start">
           <div>
-            <label htmlFor="hp-state" className="block text-xs font-semibold uppercase tracking-wider text-[#47505e]">
+            <label htmlFor="hp-state" className="vp-label">
               State (Live EIA Electricity, Gas &amp; Propane Rates)
             </label>
             <select
               id="hp-state"
               value={stateCode}
               onChange={(e) => handleState(e.target.value)}
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 text-sm"
+              className="mt-1.5 vp-field px-3 text-sm"
             >
               {ALL_STATES.map((s) => (
                 <option key={s.code} value={s.code}>
@@ -77,45 +77,45 @@ export function HeatPumpCalculator() {
             </select>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 items-end gap-2">
             <div>
-              <label htmlFor="hp-elec" className="block text-[11px] font-semibold uppercase text-[#47505e]">Elec ¢/kWh</label>
+              <label htmlFor="hp-elec" className="vp-label">Elec ¢/kWh</label>
               <input
                 id="hp-elec"
                 type="number"
                 step={0.2}
                 value={elecCents}
                 onChange={(e) => setElecCents(Number(e.target.value))}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-2 font-mono-num text-xs"
+                className="mt-1 vp-field px-2 font-mono-num text-xs"
               />
             </div>
             <div>
-              <label htmlFor="hp-gas" className="block text-[11px] font-semibold uppercase text-[#47505e]">Gas $/therm</label>
+              <label htmlFor="hp-gas" className="vp-label">Gas $/therm</label>
               <input
                 id="hp-gas"
                 type="number"
                 step={0.05}
                 value={gasTherm}
                 onChange={(e) => setGasTherm(Number(e.target.value))}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-2 font-mono-num text-xs"
+                className="mt-1 vp-field px-2 font-mono-num text-xs"
               />
             </div>
             <div>
-              <label htmlFor="hp-prop" className="block text-[11px] font-semibold uppercase text-[#47505e]">Propane $/gal</label>
+              <label htmlFor="hp-prop" className="vp-label">Propane $/gal</label>
               <input
                 id="hp-prop"
                 type="number"
                 step={0.05}
                 value={propaneGal}
                 onChange={(e) => setPropaneGal(Number(e.target.value))}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-2 font-mono-num text-xs"
+                className="mt-1 vp-field px-2 font-mono-num text-xs"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-end gap-3">
             <div>
-              <label htmlFor="hp-sqft" className="block text-xs font-semibold uppercase text-[#47505e]">Home Area (sq ft)</label>
+              <label htmlFor="hp-sqft" className="vp-label">Home Area (sq ft)</label>
               <input
                 id="hp-sqft"
                 type="number"
@@ -124,16 +124,16 @@ export function HeatPumpCalculator() {
                 max={7500}
                 value={homeSqft}
                 onChange={(e) => setHomeSqft(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
             <div>
-              <label htmlFor="hp-ins" className="block text-xs font-semibold uppercase text-[#47505e]">Envelope Insulation</label>
+              <label htmlFor="hp-ins" className="vp-label">Envelope Insulation</label>
               <select
                 id="hp-ins"
                 value={insulation}
                 onChange={(e) => setInsulation(e.target.value as InsulationLevel)}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-2.5 text-sm"
+                className="mt-1.5 vp-field px-2.5 text-sm"
               >
                 <option value="poor">Older / Drafty (+25%)</option>
                 <option value="average">Average Code Home</option>
@@ -142,9 +142,9 @@ export function HeatPumpCalculator() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 border-t border-[#efece4] pt-4">
+          <div className="grid grid-cols-3 items-end gap-2 border-t border-[#efece4] pt-4">
             <div>
-              <label htmlFor="hp-hspf" className="block text-[11px] font-semibold uppercase text-[#47505e]">HP HSPF2</label>
+              <label htmlFor="hp-hspf" className="vp-label">HP HSPF2</label>
               <input
                 id="hp-hspf"
                 type="number"
@@ -153,11 +153,11 @@ export function HeatPumpCalculator() {
                 max={12.0}
                 value={hspf2}
                 onChange={(e) => setHspf2(Number(e.target.value))}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-2 font-mono-num text-xs"
+                className="mt-1 vp-field px-2 font-mono-num text-xs"
               />
             </div>
             <div>
-              <label htmlFor="hp-gafue" className="block text-[11px] font-semibold uppercase text-[#47505e]">Gas AFUE %</label>
+              <label htmlFor="hp-gafue" className="vp-label">Gas AFUE %</label>
               <input
                 id="hp-gafue"
                 type="number"
@@ -165,11 +165,11 @@ export function HeatPumpCalculator() {
                 max={97}
                 value={gasAfue}
                 onChange={(e) => setGasAfue(Number(e.target.value))}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-2 font-mono-num text-xs"
+                className="mt-1 vp-field px-2 font-mono-num text-xs"
               />
             </div>
             <div>
-              <label htmlFor="hp-pafue" className="block text-[11px] font-semibold uppercase text-[#47505e]">Prop AFUE %</label>
+              <label htmlFor="hp-pafue" className="vp-label">Prop AFUE %</label>
               <input
                 id="hp-pafue"
                 type="number"
@@ -177,14 +177,14 @@ export function HeatPumpCalculator() {
                 max={96}
                 value={propaneAfue}
                 onChange={(e) => setPropaneAfue(Number(e.target.value))}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-2 font-mono-num text-xs"
+                className="mt-1 vp-field px-2 font-mono-num text-xs"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-end gap-3">
             <div>
-              <label htmlFor="hp-cost" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="hp-cost" className="vp-label">
                 Heat Pump Install ($)
               </label>
               <input
@@ -195,11 +195,11 @@ export function HeatPumpCalculator() {
                 max={35000}
                 value={upgradeCost}
                 onChange={(e) => setUpgradeCost(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
             <div>
-              <label htmlFor="hp-reb" className="block text-xs font-semibold uppercase text-[#47505e]">
+              <label htmlFor="hp-reb" className="vp-label">
                 State / HOMES / Utility Rebate ($)
               </label>
               <input
@@ -210,39 +210,39 @@ export function HeatPumpCalculator() {
                 max={14000}
                 value={rebateUsd}
                 onChange={(e) => setRebateUsd(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 font-mono-num text-sm"
+                className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
           </div>
         </div>
 
-        <div className="lg:col-span-7 space-y-5">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-[#dfd9cc] bg-white p-4">
-              <div className="font-mono text-[11px] uppercase text-[#0f766e]">Heat Pump (COP {result.seasonalCop})</div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-[#14181f]">
+        <div className="min-w-0 lg:col-span-7 space-y-5">
+          <div className="vp-kpi-grid sm:grid-cols-3">
+            <div className="vp-card p-4">
+              <div className="vp-kpi-label text-[#0f766e]">Heat Pump (COP {result.seasonalCop})</div>
+              <div className="vp-kpi-value text-[#14181f]">
                 ${result.annualCostUsd.heatPump.toLocaleString("en-US")}/yr
               </div>
-              <div className="mt-0.5 text-xs text-[#646e7d]">${result.costPerMmbtuUsd.heatPump.toFixed(2)} / MMBtu</div>
+              <div className="vp-kpi-sub">${result.costPerMmbtuUsd.heatPump.toFixed(2)} / MMBtu</div>
             </div>
-            <div className="rounded-xl border border-[#dfd9cc] bg-white p-4">
-              <div className="font-mono text-[11px] uppercase text-[#646e7d]">Gas Furnace ({gasAfue}% AFUE)</div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-[#14181f]">
+            <div className="vp-card p-4">
+              <div className="vp-kpi-label">Gas Furnace ({gasAfue}% AFUE)</div>
+              <div className="vp-kpi-value text-[#14181f]">
                 ${result.annualCostUsd.natGas.toLocaleString("en-US")}/yr
               </div>
-              <div className="mt-0.5 text-xs text-[#646e7d]">${result.costPerMmbtuUsd.natGas.toFixed(2)} / MMBtu</div>
+              <div className="vp-kpi-sub">${result.costPerMmbtuUsd.natGas.toFixed(2)} / MMBtu</div>
             </div>
-            <div className="rounded-xl border border-[#dfd9cc] bg-white p-4">
-              <div className="font-mono text-[11px] uppercase text-[#b45309]">Propane ({propaneAfue}% AFUE)</div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-[#14181f]">
+            <div className="vp-card p-4">
+              <div className="vp-kpi-label text-[#b45309]">Propane ({propaneAfue}% AFUE)</div>
+              <div className="vp-kpi-value text-[#14181f]">
                 ${result.annualCostUsd.propane.toLocaleString("en-US")}/yr
               </div>
-              <div className="mt-0.5 text-xs text-[#646e7d]">${result.costPerMmbtuUsd.propane.toFixed(2)} / MMBtu</div>
+              <div className="vp-kpi-sub">${result.costPerMmbtuUsd.propane.toFixed(2)} / MMBtu</div>
             </div>
           </div>
 
           {/* Visual Bar Comparison */}
-          <div className="rounded-xl border border-[#dfd9cc] bg-white p-5">
+          <div className="vp-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display text-base font-bold text-[#14181f]">
                 Annual Heating Cost Comparison ({result.annualHeatingLoadMmbtu} MMBtu/yr Load)

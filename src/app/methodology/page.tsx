@@ -1,5 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
+import { PageMasthead } from "@/components/PageMasthead";
 import { FEED_METADATA } from "@/lib/energy/benchmarks";
 import { buildConnectedGraph, buildPageMetadata } from "@/lib/seo";
 
@@ -66,26 +67,37 @@ export default function MethodologyPage() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
       <JsonLd data={graph} />
-      <div className="font-mono text-xs uppercase tracking-[0.14em] text-[#0f766e]">
-        Open Formulas · Live Weekly EIA Verification
-      </div>
-      <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#14181f] sm:text-4xl">
-        Methodology &amp; Authoritative Primary Sources
-      </h1>
-      <p className="mt-3 text-base leading-relaxed text-[#47505e]">
-        Every VoltPayback calculator uses transparent engineering equations grounded in public
-        federal energy tables—never opaque lead-gen assumptions.
-      </p>
+      <PageMasthead
+        compact
+        folio="Reference"
+        section="Methodology"
+        accent="emerald"
+        kicker={<>Open Formulas · Live Weekly EIA Verification</>}
+        title={<>Methodology &amp; Authoritative Primary Sources</>}
+        deck={
+          <>
+            Every VoltPayback calculator uses transparent engineering equations grounded in public
+            federal energy tables—never opaque lead-gen assumptions.
+          </>
+        }
+        specs={[
+          { label: "Electricity", value: FEED_METADATA.electricity.periodLabel },
+          { label: "Propane week", value: FEED_METADATA.propane.reportDateLabel },
+          { label: "Natural gas", value: FEED_METADATA.natGas.periodLabel },
+          { label: "Tax basis", value: "IRS FS-2025-05", tone: "emerald" },
+        ]}
+      />
 
-      <div className="mt-8 space-y-6">
-        <section className="rounded-xl border border-[#dfd9cc] bg-white p-6">
-          <h2 className="font-display text-xl font-bold text-[#14181f]">
-            1. Solar Production, Net Billing &amp; Dealer-Fee Math
+      <div className="space-y-6">
+        <section className="vp-card p-5 sm:p-7">
+          <h2 className="flex items-baseline gap-3 border-b border-[#14181f] pb-3 font-display text-xl font-bold tracking-[-0.02em] text-[#14181f]">
+            <span className="font-mono text-xs font-semibold text-[#b45309]">01</span>
+            <span>Solar Production, Net Billing &amp; Dealer-Fee Math</span>
           </h2>
-          <ul className="mt-3 space-y-2 text-sm leading-relaxed text-[#3e4652]">
+          <ul className="mt-4 space-y-3.5 text-sm leading-relaxed text-[#3e4652] sm:text-[15px] [&_strong]:font-semibold [&_strong]:text-[#14181f]">
             <li>
               <strong>Year-1 AC Production:</strong>{" "}
-              <code className="rounded bg-[#f7f5f0] px-1.5 py-0.5 font-mono text-xs">
+              <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
                 kWh_yr1 = kW_DC × PeakSunHours × 365 × 0.86 × RoofMultiplier
               </code>{" "}
               (NREL PVWatts 14% default system losses), followed by 0.5%/yr linear-compound module
@@ -100,7 +112,7 @@ export default function MethodologyPage() {
             <li>
               <strong>Solar Loan Dealer-Fee Detector:</strong> Dealer fees embedded into low-APR
               solar loans inflate principal via{" "}
-              <code className="rounded bg-[#f7f5f0] px-1.5 py-0.5 font-mono text-xs">
+              <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
                 FinancedPrincipal = CashPrice / (1 - DealerFeePct)
               </code>
               . VoltPayback isolates the exact dollar markup so homeowners can compare against cash
@@ -116,23 +128,24 @@ export default function MethodologyPage() {
           </ul>
         </section>
 
-        <section className="rounded-xl border border-[#dfd9cc] bg-white p-6">
-          <h2 className="font-display text-xl font-bold text-[#14181f]">
-            2. Battery Storage, Propane 80% Fill &amp; Thermal Conversions
+        <section className="vp-card p-5 sm:p-7">
+          <h2 className="flex items-baseline gap-3 border-b border-[#14181f] pb-3 font-display text-xl font-bold tracking-[-0.02em] text-[#14181f]">
+            <span className="font-mono text-xs font-semibold text-[#b45309]">02</span>
+            <span>Battery Storage, Propane 80% Fill &amp; Thermal Conversions</span>
           </h2>
-          <ul className="mt-3 space-y-2 text-sm leading-relaxed text-[#3e4652]">
+          <ul className="mt-4 space-y-3.5 text-sm leading-relaxed text-[#3e4652] sm:text-[15px] [&_strong]:font-semibold [&_strong]:text-[#14181f]">
             <li>
               <strong>Home Battery Autonomy &amp; TOU Arbitrage:</strong> Usable capacity divides
               multi-day outage drain by discharge efficiency (√0.90) and 90% LFP depth-of-discharge.
               TOU peak-shaving spread explicitly accounts for round-trip losses:{" "}
-              <code className="rounded bg-[#f7f5f0] px-1.5 py-0.5 font-mono text-xs">
+              <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
                 Spread = PeakRate - (OffPeakRate / 0.90)
               </code>
               .
             </li>
             <li>
               <strong>Propane 80% Safe-Fill &amp; BTU:</strong> Tank fill gallons cap at{" "}
-              <code className="rounded bg-[#f7f5f0] px-1.5 py-0.5 font-mono text-xs">
+              <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
                 0.80 × TankCapacity
               </code>{" "}
               per NFPA 58. Propane Higher Heating Value is exact at 91,500 BTU/gal; natural gas at
@@ -140,7 +153,7 @@ export default function MethodologyPage() {
             </li>
             <li>
               <strong>Heat Pump COP vs Furnace AFUE:</strong> Seasonal COP converts HSPF2 via{" "}
-              <code className="rounded bg-[#f7f5f0] px-1.5 py-0.5 font-mono text-xs">
+              <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
                 COP = (HSPF2 / 3.412) × ClimateFactor
               </code>
               , enabling apples-to-apples delivered $/MMBtu comparisons across electricity, gas, and
@@ -149,9 +162,10 @@ export default function MethodologyPage() {
           </ul>
         </section>
 
-        <section className="rounded-xl border border-[#dfd9cc] bg-white p-6">
-          <h2 className="font-display text-xl font-bold text-[#14181f]">
-            3. Authoritative Primary Federal &amp; Standards Sources
+        <section className="vp-card p-5 sm:p-7">
+          <h2 className="flex items-baseline gap-3 border-b border-[#14181f] pb-3 font-display text-xl font-bold tracking-[-0.02em] text-[#14181f]">
+            <span className="font-mono text-xs font-semibold text-[#b45309]">03</span>
+            <span>Authoritative Primary Federal &amp; Standards Sources</span>
           </h2>
           <div className="mt-4 space-y-3">
             {AUTHORITATIVE_LINKS.map((item) => (
@@ -160,18 +174,18 @@ export default function MethodologyPage() {
                 href={item.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block rounded-lg border border-[#efece4] bg-[#f7f5f0] p-4 hover:border-[#d97706] transition-colors"
+                className="group block rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] p-4 transition-colors hover:border-[#d97706] hover:bg-white"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-mono text-[11px] uppercase tracking-wider text-[#0f766e]">
                       {item.org}
                     </div>
-                    <div className="mt-0.5 font-semibold text-[#14181f]">{item.title}</div>
+                    <div className="mt-1 font-semibold leading-snug text-[#14181f] group-hover:text-[#b45309]">{item.title}</div>
                   </div>
                   <ExternalLink className="h-4 w-4 shrink-0 text-[#b45309]" />
                 </div>
-                <p className="mt-1.5 text-xs text-[#47505e]">{item.note}</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#47505e]">{item.note}</p>
               </a>
             ))}
           </div>

@@ -82,7 +82,7 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
   return (
     <section
       id="quote-audit"
-      className="no-print mt-12 rounded-xl border border-[#dfd9cc] bg-white p-5 sm:p-7"
+      className="no-print mt-12 vp-card p-5 sm:p-7"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -113,14 +113,14 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
 
       <div className="mt-5 grid gap-4 md:grid-cols-3">
         <div>
-          <label htmlFor="audit-state" className="block text-xs font-semibold uppercase tracking-wider text-[#47505e]">
+          <label htmlFor="audit-state" className="vp-label">
             Install State
           </label>
           <select
             id="audit-state"
             value={stateCode}
             onChange={(e) => setStateCode(e.target.value)}
-            className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 text-sm font-medium text-[#14181f]"
+            className="mt-1.5 vp-field px-3 text-sm font-medium text-[#14181f]"
           >
             {ALL_STATES.map((s) => (
               <option key={s.code} value={s.code}>
@@ -131,7 +131,7 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
         </div>
 
         <div className="md:col-span-2">
-          <label htmlFor="audit-file" className="block text-xs font-semibold uppercase tracking-wider text-[#47505e]">
+          <label htmlFor="audit-file" className="vp-label">
             Optional Proposal / Utility Bill Image (JPEG, PNG, WebP ≤ 3.4 MB)
           </label>
           <div className="mt-1.5 flex flex-wrap items-center gap-3">
@@ -167,7 +167,7 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
       </div>
 
       <div className="mt-4">
-        <label htmlFor="audit-quote-text" className="block text-xs font-semibold uppercase tracking-wider text-[#47505e]">
+        <label htmlFor="audit-quote-text" className="vp-label">
           Paste Solar Quote Details (kW size, cash vs loan total, APR, Year-1 kWh, incentives)
         </label>
         <textarea
@@ -189,7 +189,7 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
           type="button"
           onClick={runAudit}
           disabled={loading}
-          className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#14181f] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#272f3d] disabled:opacity-60"
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#14181f] px-5 py-2.5 text-sm font-semibold text-white shadow-[inset_0_-2px_0_#d97706] transition-colors hover:bg-[#272f3d] disabled:opacity-60 sm:w-auto"
         >
           <Sparkles className="h-4 w-4 text-[#f59e0b]" />
           {loading ? "Auditing Quote..." : "Run Forensic Quote Audit"}
@@ -222,9 +222,9 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
 
           <p className="mt-2 text-sm leading-relaxed text-[#2c333d]">{result.summary}</p>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-4 vp-kpi-grid grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg border border-[#dfd9cc] bg-white p-3">
-              <div className="text-[11px] font-mono uppercase text-[#646e7d]">Quoted $/Watt</div>
+              <div className="vp-kpi-label">Quoted $/Watt</div>
               <div className="mt-1 font-mono-num text-lg font-bold text-[#14181f]">
                 {result.extracted.pricePerWattUsd !== null
                   ? `$${result.extracted.pricePerWattUsd.toFixed(2)}/W`
@@ -236,7 +236,7 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
             </div>
 
             <div className="rounded-lg border border-[#dfd9cc] bg-white p-3">
-              <div className="text-[11px] font-mono uppercase text-[#646e7d]">Est. Dealer Fee</div>
+              <div className="vp-kpi-label">Est. Dealer Fee</div>
               <div
                 className={`mt-1 font-mono-num text-lg font-bold ${
                   (result.extracted.estimatedDealerFeePct ?? 0) >= 14 ? "text-[#b91c1c]" : "text-[#0f766e]"
@@ -252,7 +252,7 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
             </div>
 
             <div className="rounded-lg border border-[#dfd9cc] bg-white p-3">
-              <div className="text-[11px] font-mono uppercase text-[#646e7d]">NREL Yield Check</div>
+              <div className="vp-kpi-label">NREL Yield Check</div>
               <div className="mt-1 font-mono-num text-lg font-bold text-[#14181f]">
                 {result.extracted.estimatedAnnualKwh !== null
                   ? `${result.extracted.estimatedAnnualKwh.toLocaleString("en-US")} kWh`
@@ -266,7 +266,7 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
             </div>
 
             <div className="rounded-lg border border-[#dfd9cc] bg-white p-3">
-              <div className="text-[11px] font-mono uppercase text-[#646e7d]">2026 Tax Credit Flag</div>
+              <div className="vp-kpi-label">2026 Tax Credit Flag</div>
               <div
                 className={`mt-1 font-mono-num text-sm font-bold ${
                   result.extracted.mentionsExpiredFederal25d ? "text-[#b91c1c]" : "text-[#0f766e]"

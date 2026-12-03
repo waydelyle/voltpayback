@@ -1,6 +1,7 @@
 import { PropanePriceCalculator } from "@/components/calculators/PropanePriceCalculator";
 import { FaqSection } from "@/components/FaqSection";
 import { JsonLd } from "@/components/JsonLd";
+import { PageMasthead } from "@/components/PageMasthead";
 import { PrimarySourcesBar } from "@/components/PrimarySourcesBar";
 import { FEED_METADATA } from "@/lib/energy/benchmarks";
 import { buildConnectedGraph, buildPageMetadata } from "@/lib/seo";
@@ -49,19 +50,26 @@ export default function PropanePricePage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <JsonLd data={graph} />
-      <section className="mb-8 border-b border-[#dfd9cc] pb-6">
-        <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#b45309]">
-          U.S. EIA Weekly SHOPP Survey ({FEED_METADATA.propane.reportDateLabel}) · NFPA 58 80% Fill Rule
-        </div>
-        <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#14181f] sm:text-4xl">
-          Live Weekly U.S. Propane Prices, Tank Fill Cost &amp; Heating Burn Studio
-        </h1>
-        <p className="mt-2.5 max-w-3xl text-base text-[#47505e]">
-          Track official U.S. EIA regional propane prices per gallon, price a 100–1,000 gallon tank
-          refill under the 80% safe-fill ceiling, estimate winter burn rate, and compare propane vs
-          cold-climate heat pump costs.
-        </p>
-      </section>
+      <PageMasthead
+        folio="Studio 03"
+        section="Propane Prices"
+        accent="amber"
+        kicker={<>U.S. EIA Weekly SHOPP Survey ({FEED_METADATA.propane.reportDateLabel}) · NFPA 58 80% Fill Rule</>}
+        title={<>Live Weekly U.S. Propane Prices, Tank Fill Cost &amp; Heating Burn Studio</>}
+        deck={
+          <>
+            Track official U.S. EIA regional propane prices per gallon, price a 100–1,000 gallon tank
+            refill under the 80% safe-fill ceiling, estimate winter burn rate, and compare propane vs
+            cold-climate heat pump costs.
+          </>
+        }
+        specs={[
+          { label: "U.S. average", value: `$${FEED_METADATA.propane.usAverageUsdGal.toFixed(3)}/gal`, tone: "amber" },
+          { label: "Report week", value: FEED_METADATA.propane.reportDateLabel },
+          { label: "Safe fill", value: "80% · NFPA 58" },
+          { label: "Energy content", value: "91,500 BTU/gal" },
+        ]}
+      />
 
       <PropanePriceCalculator />
       <FaqSection items={FAQS} />
