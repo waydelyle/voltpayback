@@ -46,7 +46,7 @@ const FAQS = [
   {
     question: "How does net billing (such as California NEM 3.0) change solar ROI?",
     answer:
-      "Under full 1:1 retail net metering, every kWh exported to the grid offsets a retail kWh later. Under net-billing tariffs like CA NEM 3.0, midday exports are credited near wholesale avoided cost (~30% of retail). Pairing solar with a home battery raises self-consumption from ~42% to ~78%, dramatically shortening payback.",
+      "Under full 1:1 retail net metering, every kWh exported to the grid offsets a retail kWh later. Under net-billing tariffs like CA NEM 3.0, midday exports are credited near wholesale avoided cost (~30% of retail). Pairing solar with a home battery raises self-consumption from ~42% to ~78%, though you should weigh the ~$13,500 battery hardware cost and replacement reserve against the added bill savings—VoltPayback defaults to solar-only and includes battery cost whenever you opt in.",
   },
   {
     question: "Where do VoltPayback's state electricity rates and solar production curves come from?",

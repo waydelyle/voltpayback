@@ -29,7 +29,7 @@ export interface StateEnergyRecord {
   natGasUsdMcf: number;
   natGasUsdTherm: number;
   propaneUsdGal: number;
-  propaneSource: "eia-state" | "eia-padd";
+  propaneSource: "eia-state" | "eia-padd" | "baseline-estimate";
   peakSunHours: number;
   benchmarkCashPricePerWatt: number;
   netMeteringTier: NetMeteringTier;
@@ -49,6 +49,7 @@ export interface PropaneRegionRecord {
   priorWeekUsdGal: number;
   weekOverWeekChangeUsd: number;
   weeklySeries: Array<{ date: string; priceUsdGal: number }>;
+  isEstimate?: boolean;
 }
 
 export interface EnergyBenchmarksDataset {
@@ -157,6 +158,16 @@ const STATE_BASELINES: readonly StateBaseline[] = [
   { code: "WY", name: "Wyoming", padd: "PADD_4", elec: 14.96, elecPrev: 14.97, gasMcf: 13.4, psh: 5.15, ppw: 3.05, nemTier: "full-retail", exportRatio: 0.92, nemNote: "Monthly 1:1 retail net metering up to 25 kW; annual surplus paid at avoided cost.", stateCreditPct: 0, stateCreditCapUsd: 0, annualSrecPerKwUsd: 0, incentiveSummary: "Strong solar irradiance helps offset lower retail utility rates.", climateZone: "severe" },
 ];
 
+const PADD_5_STATE_PROPANE_ESTIMATES: Record<string, number> = {
+  HI: 4.85,
+  AK: 3.95,
+  CA: 3.45,
+  AZ: 3.20,
+  NV: 3.20,
+  OR: 3.15,
+  WA: 3.15,
+};
+
 const PADD_BASELINE_PROPANE: Record<string, { label: string; price: number }> = {
   US: { label: "U.S. National Average", price: 2.804 },
   PADD_1: { label: "East Coast (PADD 1)", price: 3.768 },
@@ -260,8 +271,10 @@ function parseEiaElectricityHtml(html: string): {
   byName: Map<string, { current: number; priorYear: number }>;
 } | null {
   const periodMatch = html.match(/by State,\s*([A-Za-z]+\s+\d{4})\s+and\s+\d{4}/i);
-  const periodLabel = periodMatch ? periodMatch[1].trim() : "September 2026";
-  const periodIso = parseMonthYearToIso(periodLabel) ?? "2026-09-28";
+  if (!periodMatch) return null;
+  const periodLabel = periodMatch[1].trim();
+  const periodIso = parseMonthYearToIso(periodLabel);
+  if (!periodIso) return null;
 
   const byName = new Map<string, { current: number; priorYear: number }>();
   const rowRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
@@ -427,17 +440,29 @@ async function main() {
       });
     }
 
-    let latest = validPairs[validPairs.length - 1]?.priceUsdGal ?? priorRegion?.latestUsdGal ?? baseline.price;
-    if (
+    const spikeRejected =
       validPairs.length > 0 &&
-      isSpikeRejected(latest, priorRegion?.latestUsdGal ?? null, prior?.feeds.propane.reportDateIso ?? null, nowMs, allowLargeMove)
-    ) {
-      latest = priorRegion?.latestUsdGal ?? baseline.price;
-    }
-    const priorWeek =
-      validPairs.length >= 2
+      isSpikeRejected(
+        validPairs[validPairs.length - 1].priceUsdGal,
+        priorRegion?.latestUsdGal ?? null,
+        prior?.feeds.propane.reportDateIso ?? null,
+        nowMs,
+        allowLargeMove,
+      );
+    const isEstimate = validPairs.length === 0 && (regionId === "PADD_5" || Boolean(priorRegion?.isEstimate));
+    const latest = spikeRejected
+      ? priorRegion?.latestUsdGal ?? baseline.price
+      : validPairs[validPairs.length - 1]?.priceUsdGal ?? priorRegion?.latestUsdGal ?? baseline.price;
+    const priorWeek = spikeRejected
+      ? priorRegion?.priorWeekUsdGal ?? latest
+      : validPairs.length >= 2
         ? validPairs[validPairs.length - 2].priceUsdGal
         : priorRegion?.priorWeekUsdGal ?? latest;
+    const weeklySeries = spikeRejected
+      ? priorRegion?.weeklySeries ?? [{ date: latestPropaneDateLabel, priceUsdGal: roundTo(latest, 3) }]
+      : validPairs.length > 0
+        ? validPairs
+        : priorRegion?.weeklySeries ?? [{ date: latestPropaneDateLabel, priceUsdGal: roundTo(latest, 3) }];
 
     paddLatestMap.set(regionId, roundTo(latest, 3));
     propaneRegions.push({
@@ -446,10 +471,8 @@ async function main() {
       latestUsdGal: roundTo(latest, 3),
       priorWeekUsdGal: roundTo(priorWeek, 3),
       weekOverWeekChangeUsd: roundTo(latest - priorWeek, 3),
-      weeklySeries:
-        validPairs.length > 0
-          ? validPairs
-          : priorRegion?.weeklySeries ?? [{ date: latestPropaneDateLabel, priceUsdGal: roundTo(latest, 3) }],
+      weeklySeries,
+      ...(isEstimate ? { isEstimate: true } : {}),
     });
   }
 
@@ -501,9 +524,21 @@ async function main() {
     const natGasUsdTherm = roundTo(natGasUsdMcf / 10.38, 3);
 
     const liveStatePropane = statePropaneLive.get(b.name.toLowerCase());
+    const paddRegion = propaneRegions.find((r) => r.id === b.padd);
     const paddFallback = paddLatestMap.get(b.padd) ?? paddLatestMap.get("US") ?? 2.804;
-    let propaneUsdGal = liveStatePropane ?? paddFallback;
-    let propaneSource: "eia-state" | "eia-padd" = liveStatePropane !== undefined ? "eia-state" : "eia-padd";
+    const padd5Estimate = PADD_5_STATE_PROPANE_ESTIMATES[b.code];
+    let propaneUsdGal: number;
+    let propaneSource: "eia-state" | "eia-padd" | "baseline-estimate";
+    if (liveStatePropane !== undefined) {
+      propaneUsdGal = liveStatePropane;
+      propaneSource = "eia-state";
+    } else if (paddRegion?.isEstimate || padd5Estimate !== undefined) {
+      propaneUsdGal = padd5Estimate ?? paddFallback;
+      propaneSource = "baseline-estimate";
+    } else {
+      propaneUsdGal = paddFallback;
+      propaneSource = "eia-padd";
+    }
     if (
       liveStatePropane !== undefined &&
       isSpikeRejected(liveStatePropane, prev?.propaneUsdGal ?? null, prior?.feeds.propane.reportDateIso ?? null, nowMs, allowLargeMove)

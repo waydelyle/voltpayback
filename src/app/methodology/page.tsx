@@ -43,7 +43,7 @@ const AUTHORITATIVE_LINKS = [
     org: "Internal Revenue Service (IRS)",
     title: "Residential Clean Energy Credit Guidance (Section 25D / FS-2025-05)",
     href: "https://www.irs.gov/credits-deductions/residential-clean-energy-credit",
-    note: "Confirms expiration of homeowner-owned Section 25D after Dec 31, 2025 under P.L. 119-21 while third-party Section 48E leases/PPAs continue.",
+    note: "Confirms expiration of homeowner-owned Section 25D after Dec 31, 2025 under P.L. 119-21 (IRS FS-2025-05); commercial Section 48E solar leases/PPAs require placed-in-service by Dec 31, 2027 and FEOC compliance (batteries through 2033).",
   },
   {
     org: "U.S. Department of Energy (DOE)",
@@ -100,14 +100,16 @@ export default function MethodologyPage() {
               <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
                 kWh_yr1 = kW_DC × PeakSunHours × 365 × 0.86 × RoofMultiplier
               </code>{" "}
-              (NREL PVWatts 14% default system losses), followed by 0.5%/yr linear-compound module
-              degradation across 25 years plus a Year-13 $1,800 string-inverter reserve on owned
-              systems.
+              (NREL PVWatts 14% default system losses), followed by 0.5%/yr compound module
+              degradation across 25 years plus a Year-13 $1,800 string-inverter reserve ($3,200 when
+              paired with a battery) on owned systems. Any annual generation above household usage is
+              credited at the state export ratio.
             </li>
             <li>
               <strong>Net-Billing Blended Rate:</strong> In non-1:1 states (e.g., California NEM
               3.0), effective offset value blends daytime self-consumption at 100% retail (42%
-              solar-only, 78% with battery) with exported kWh credited at the state&apos;s export ratio.
+              solar-only by default, 78% when battery hardware cost is opted in) with exported kWh
+              credited at the state&apos;s export ratio.
             </li>
             <li>
               <strong>Solar Loan Dealer-Fee Detector:</strong> Dealer fees embedded into low-APR
@@ -123,7 +125,8 @@ export default function MethodologyPage() {
               FS-2025-05, homeowner-owned Section 25D (solar/battery) and Section 25C (heat pump)
               expired December 31, 2025. VoltPayback defaults 2026 cash/loan federal tax credits to
               $0 while modeling active state solar credits, SREC revenue, utility rebates, and
-              third-party-owned Section 48E leases/PPAs.
+              third-party-owned Section 48E leases/PPAs (subject to Dec 31, 2027 solar
+              placed-in-service deadlines and Foreign Entity of Concern restrictions).
             </li>
           </ul>
         </section>
@@ -137,7 +140,9 @@ export default function MethodologyPage() {
             <li>
               <strong>Home Battery Autonomy &amp; TOU Arbitrage:</strong> Usable capacity divides
               multi-day outage drain by discharge efficiency (√0.90) and 90% LFP depth-of-discharge.
-              TOU peak-shaving spread explicitly accounts for round-trip losses:{" "}
+              Daily TOU arbitrage discharge is capped by both usable battery capacity (85% cycle
+              budget) and actual household load during the 4–9 PM peak window (35% of whole-home
+              daily kWh), while spread explicitly accounts for round-trip losses:{" "}
               <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
                 Spread = PeakRate - (OffPeakRate / 0.90)
               </code>

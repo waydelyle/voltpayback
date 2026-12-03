@@ -67,9 +67,10 @@ export function LocalInstallerFinder({
           projectContext,
         }),
       });
-      const json = (await res.json()) as LocalInstallersResponse & { error?: string };
-      if (!res.ok) {
-        setError(json.error || "Unable to search local providers right now.");
+      const isJson = (res.headers.get("content-type") ?? "").includes("application/json");
+      const json = isJson ? ((await res.json()) as LocalInstallersResponse & { error?: string }) : null;
+      if (!res.ok || !json) {
+        setError(json?.error || "Unable to search local providers right now.");
         return;
       }
       setData(json);
@@ -157,7 +158,7 @@ export function LocalInstallerFinder({
                   key={inst.url}
                   href={inst.url}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener noreferrer nofollow ugc"
                   className="group flex flex-col justify-between vp-card p-4 hover:border-[#d97706] transition-colors"
                 >
                   <div>

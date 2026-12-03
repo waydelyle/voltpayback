@@ -35,6 +35,43 @@ function roundTo(val: number, decimals = 2): number {
   return Math.round(val * f) / f;
 }
 
+export function extractSystemSizeKw(text: string): number | null {
+  const regex = /(\d{1,2}(?:\.\d{1,3})?)\s*kW(?!h)\b(?:\s*DC)?/gi;
+  let bestVal: number | null = null;
+  let bestScore = -1;
+  for (const m of text.matchAll(regex)) {
+    const val = Number(m[1]);
+    if (!Number.isFinite(val) || val < 1 || val > 100) continue;
+    const idx = m.index ?? 0;
+    const windowText = text.slice(Math.max(0, idx - 32), Math.min(text.length, idx + m[0].length + 32));
+    let score = 1;
+    if (/\bDC\b/i.test(m[0]) || /\b(solar|system|array|panels?|pv)\b/i.test(windowText)) score += 3;
+    if (/\b(inverter|battery|backup|storage|charger)\b/i.test(windowText) && !/\bDC\b/i.test(m[0])) score -= 1;
+    if (score > bestScore) {
+      bestScore = score;
+      bestVal = val;
+    }
+  }
+  return bestVal;
+}
+
+const CREDIT_25D_REGEX = /(?:30%\s*federal|federal\s*(?:solar\s*)?tax\s*credit|section\s*25D|\b25D\b|ITC\s*credit)/gi;
+const NEGATED_25D_PREFIX = /(?:do\s+not|don't|does\s+not|doesn't|no\s+longer|without|excludes?|excluding|not\s+eligible\s+for|no\s+)[^.\n;]{0,40}$/i;
+const NEGATED_25D_SUFFIX = /^[^.\n;]{0,36}(?:expired|ended|not\s+available|no\s+longer|excluded|not\s+included|\$0)/i;
+
+export function detectExpired25dMention(text: string): boolean {
+  for (const m of text.matchAll(CREDIT_25D_REGEX)) {
+    const idx = m.index ?? 0;
+    const before = text.slice(Math.max(0, idx - 48), idx);
+    const after = text.slice(idx + m[0].length, Math.min(text.length, idx + m[0].length + 48));
+    if (NEGATED_25D_PREFIX.test(before) || NEGATED_25D_SUFFIX.test(after)) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 export function extractNumberMatch(text: string, regex: RegExp): number | null {
   const m = text.match(regex);
   if (!m) return null;
@@ -61,9 +98,7 @@ export function buildDeterministicSolarAudit(params: {
   const state = getStateBenchmark(params.stateCode);
   const text = params.quoteText || "";
 
-  const kw =
-    params.systemSizeKw ??
-    extractNumberMatch(text, /(\d{1,2}(?:\.\d{1,2})?)\s*kW(?:\s*DC)?/i);
+  const kw = params.systemSizeKw ?? extractSystemSizeKw(text);
 
   const quotedTotal =
     params.quotedTotalUsd ??
@@ -82,9 +117,7 @@ export function buildDeterministicSolarAudit(params: {
     params.loanAprPct ??
     extractNumberMatch(text, /(\d{1,2}(?:\.\d{1,2})?)\s*%\s*(?:APR|interest|loan)/i);
 
-  const mentions25d =
-    params.mentionsExpiredFederal25d ??
-    /(?:30%\s*federal|federal\s*tax\s*credit|25D|ITC\s*credit)/i.test(text);
+  const mentions25d = Boolean(params.mentionsExpiredFederal25d) || detectExpired25dMention(text);
 
   const ppw =
     kw && quotedTotal ? roundTo(quotedTotal / (kw * 1000), 2) : null;

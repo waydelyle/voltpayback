@@ -50,7 +50,9 @@ export function ageInDays(isoDate: string | null, nowMs: number): number | null 
  */
 export function isPropaneHeatingSeason(nowDate: Date): boolean {
   const month = nowDate.getUTCMonth() + 1; // 1..12
-  return month >= 10 || month <= 3;
+  const day = nowDate.getUTCDate();
+  // Grace window Oct 1–14 before the first mid-October EIA SHOPP weekly release.
+  return (month === 10 && day >= 15) || month >= 11 || month <= 3;
 }
 
 export function checkFeedFreshness(

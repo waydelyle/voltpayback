@@ -99,6 +99,9 @@ describe("Directory blocklist, verbatim URL grounding & deterministic quote audi
     expect(isBlockedDirectoryDomain("angi.com")).toBe(true);
     expect(isBlockedDirectoryDomain("energysage.com")).toBe(true);
     expect(isBlockedDirectoryDomain("solarreviews.com")).toBe(true);
+    expect(isBlockedDirectoryDomain("homeguide.com")).toBe(true);
+    expect(isBlockedDirectoryDomain("solarquotes.com")).toBe(true);
+    expect(isBlockedDirectoryDomain("nabcep.org")).toBe(true);
     expect(isBlockedDirectoryDomain("austinsolarpros.com")).toBe(false);
 
     const filtered = filterDirectInstallerResults([
@@ -131,5 +134,21 @@ describe("Directory blocklist, verbatim URL grounding & deterministic quote audi
     expect(audit.extracted.mentionsExpiredFederal25d).toBe(true);
     expect(audit.extracted.estimatedDealerFeeUsd).toBe(11_500);
     expect(audit.negotiationQuestions).toHaveLength(4);
+  });
+
+  it("never misreads battery/annual kWh as solar kW DC and ignores negated 25D disclaimers", () => {
+    const withBatteryText = buildDeterministicSolarAudit({
+      stateCode: "CA",
+      quoteText: "Battery: 13.5 kWh LFP storage + 8.2 kW DC solar array. Total contract price $32,800.",
+    });
+    expect(withBatteryText.extracted.systemSizeKw).toBe(8.2);
+
+    const annualFirst = buildDeterministicSolarAudit({
+      stateCode: "TX",
+      quoteText: "Estimated output 11,500 kWh/yr from an 8 kW system. Cash price $21,600. Quotes do not include the expired 30% federal tax credit.",
+    });
+    expect(annualFirst.extracted.systemSizeKw).toBe(8);
+    expect(annualFirst.extracted.estimatedAnnualKwh).toBe(11_500);
+    expect(annualFirst.extracted.mentionsExpiredFederal25d).toBe(false);
   });
 });

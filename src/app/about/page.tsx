@@ -1,7 +1,7 @@
 import { JsonLd } from "@/components/JsonLd";
 import { buildConnectedGraph, buildPageMetadata } from "@/lib/seo";
 
-const TITLE = "About VoltPayback — Independent Energy Studio";
+const TITLE = "About Our Independent Home Energy Studio";
 const DESC =
   "Learn how VoltPayback builds transparent, ad-free solar, battery, propane, EV charger, and heat-pump payback tools with zero contractor lead fees.";
 

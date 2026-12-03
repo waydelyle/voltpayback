@@ -20,6 +20,8 @@ describe("Weekly EIA refresh data guards", () => {
   it("detects heating season and flags stale feeds", () => {
     expect(isPropaneHeatingSeason(new Date("2026-12-03T00:00:00Z"))).toBe(true);
     expect(isPropaneHeatingSeason(new Date("2026-07-15T00:00:00Z"))).toBe(false);
+    expect(isPropaneHeatingSeason(new Date("2026-10-10T00:00:00Z"))).toBe(false);
+    expect(isPropaneHeatingSeason(new Date("2026-10-15T00:00:00Z"))).toBe(true);
 
     const now = Date.parse("2026-12-03T12:00:00Z");
     expect(

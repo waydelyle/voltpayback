@@ -10,6 +10,7 @@ import { ALL_STATES, FEED_METADATA, getStateBenchmark } from "@/lib/energy/bench
 import {
   buildDefaultSolarInput,
   calculateSolarPayback,
+  DEFAULT_BATTERY_ADDON_USD,
   parseSolarInputFromParams,
   ROOF_FACTORS,
   serializeSolarInputToParams,
@@ -27,7 +28,7 @@ export function SolarPaybackCalculator() {
   useEffect(() => {
     const syncFromUrl = () => {
       const params = new URLSearchParams(window.location.search);
-      if (params.has("st") || params.has("bill") || params.has("kwh")) {
+      if (params.has("st") || params.has("bill") || params.has("kwh") || params.has("fin")) {
         setInput(parseSolarInputFromParams(params));
       }
     };
@@ -57,7 +58,6 @@ export function SolarPaybackCalculator() {
       stateCode: st.code,
       cashPricePerWatt: st.benchmarkCashPricePerWatt,
       utilityRateCentsKwh: st.electricityCentsKwh,
-      pairedWithBatterySelfConsumption: st.exportCreditRatio < 0.5,
     }));
   }
 
@@ -80,36 +80,42 @@ export function SolarPaybackCalculator() {
       : input.financingMode === "tpo-lease"
         ? "Lease / PPA (TPO)"
         : "Cash purchase";
+  const eff = result.effectiveInputs;
   const scenarioRows: Array<{ label: string; value: string }> = [
     {
       label: "Electric usage",
       value:
         input.usageMode === "monthly-bill"
-          ? `$${input.monthlyElectricBillUsd}/mo bill`
-          : `${input.annualKwhOverride.toLocaleString("en-US")} kWh/yr`,
+          ? `${Math.round(eff.monthlyElectricBillUsd)}/mo bill`
+          : `${eff.annualKwhOverride.toLocaleString("en-US")} kWh/yr`,
     },
-    { label: "Utility rate", value: `${input.utilityRateCentsKwh}¢/kWh` },
-    { label: "Rate inflation", value: `${input.utilityInflationPct.toFixed(1)}%/yr` },
-    { label: "Cash quote", value: `$${input.cashPricePerWatt}/W DC` },
+    { label: "Utility rate", value: `${eff.utilityRateCentsKwh}¢/kWh` },
+    { label: "Rate inflation", value: `${eff.utilityInflationPct.toFixed(1)}%/yr` },
+    { label: "Cash quote", value: `${eff.cashPricePerWatt}/W DC` },
     { label: "Roof factor", value: `${Math.round((ROOF_FACTORS[input.roofCondition]?.multiplier ?? 1) * 100)}%` },
     { label: "Peak sun hours", value: `${result.state.peakSunHours} PSH` },
     { label: "Financing", value: financingLabel },
     ...(input.financingMode === "solar-loan"
       ? [
-          { label: "Loan terms", value: `${input.loanAprPct}% APR · ${input.loanTermYears} yr` },
+          { label: "Loan terms", value: `${eff.loanAprPct}% APR · ${eff.loanTermYears} yr` },
           {
             label: "Dealer fee",
-            value: `${input.dealerFeePct}% (+$${result.dealerFeeTrapUsd.toLocaleString("en-US")})`,
+            value: `${eff.dealerFeePct}% (+${result.dealerFeeTrapUsd.toLocaleString("en-US")})`,
           },
         ]
       : input.financingMode === "tpo-lease"
         ? [
-            { label: "Yr-1 discount", value: `${input.tpoInitialDiscountPct}%` },
-            { label: "Escalator", value: `${input.tpoMonthlyEscalatorPct}%/yr` },
+            { label: "Yr-1 discount", value: `${eff.tpoInitialDiscountPct}%` },
+            { label: "Escalator", value: `${eff.tpoAnnualEscalatorPct}%/yr` },
           ]
         : []),
-    { label: "Extra rebate", value: `$${input.extraStateUtilityRebateUsd.toLocaleString("en-US")}` },
-    { label: "Battery load-shift", value: input.pairedWithBatterySelfConsumption ? "Yes (78%)" : "No" },
+    { label: "Extra rebate", value: `${eff.extraStateUtilityRebateUsd.toLocaleString("en-US")}` },
+    {
+      label: "Battery load-shift",
+      value: input.pairedWithBatterySelfConsumption
+        ? `Yes (78%, +${result.batteryAddOnCostUsd.toLocaleString("en-US")})`
+        : "No (solar-only)",
+    },
     { label: "Legacy 25D compare", value: input.includeLegacy25dCredit ? "On (2025 basis)" : "Off — expired" },
   ];
 
@@ -421,8 +427,8 @@ export function SolarPaybackCalculator() {
                     step={0.1}
                     min={0}
                     max={5}
-                    value={input.tpoMonthlyEscalatorPct}
-                    onChange={(e) => setInput((p) => ({ ...p, tpoMonthlyEscalatorPct: Number(e.target.value) }))}
+                    value={input.tpoAnnualEscalatorPct}
+                    onChange={(e) => setInput((p) => ({ ...p, tpoAnnualEscalatorPct: Number(e.target.value) }))}
                     className="mt-1.5 vp-field bg-white px-3 font-mono-num text-sm"
                   />
                 </div>
@@ -449,24 +455,46 @@ export function SolarPaybackCalculator() {
             </div>
 
             {result.state.exportCreditRatio < 0.99 && (
-              <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] p-3 text-xs leading-relaxed text-[#2c333d] transition-colors hover:border-[#c7beab] has-[:checked]:border-[#14181f] has-[:checked]:bg-white">
-                <input
-                  type="checkbox"
-                  checked={input.pairedWithBatterySelfConsumption}
-                  onChange={(e) =>
-                    setInput((p) => ({ ...p, pairedWithBatterySelfConsumption: e.target.checked }))
-                  }
-                  className="mt-0.5 h-4 w-4 accent-[#0f766e]"
-                />
-                <span>
-                  <strong className="text-[#14181f]">Battery Load-Shifting (78% self-consumption)</strong>
-                  <span className="mt-0.5 block text-[#646e7d]">
-                    Raises effective blended value in {result.state.code} net-billing from{" "}
-                    {Math.round(result.state.exportCreditRatio * 100)}% export credit to{" "}
-                    {result.effectiveBlendedRateCents}¢/kWh.
+              <div className="space-y-2.5">
+                <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] p-3 text-xs leading-relaxed text-[#2c333d] transition-colors hover:border-[#c7beab] has-[:checked]:border-[#14181f] has-[:checked]:bg-white">
+                  <input
+                    type="checkbox"
+                    checked={input.pairedWithBatterySelfConsumption}
+                    onChange={(e) =>
+                      setInput((p) => ({ ...p, pairedWithBatterySelfConsumption: e.target.checked }))
+                    }
+                    className="mt-0.5 h-4 w-4 accent-[#0f766e]"
+                  />
+                  <span>
+                    <strong className="text-[#14181f]">
+                      Add 13.5 kWh Battery (+${(input.batteryAddOnCostUsd ?? DEFAULT_BATTERY_ADDON_USD).toLocaleString("en-US")})
+                    </strong>
+                    <span className="mt-0.5 block text-[#646e7d]">
+                      Includes battery hardware cost &amp; Year-13 reserve; raises {result.state.code}{" "}
+                      self-consumption from 42% to 78% ({result.effectiveBlendedRateCents}¢/kWh blended).
+                    </span>
                   </span>
-                </span>
-              </label>
+                </label>
+                {input.pairedWithBatterySelfConsumption && (
+                  <div>
+                    <label htmlFor="battery-addon-cost" className="vp-label">
+                      Paired Battery Installed Cost ($)
+                    </label>
+                    <input
+                      id="battery-addon-cost"
+                      type="number"
+                      min={0}
+                      max={45000}
+                      step={500}
+                      value={input.batteryAddOnCostUsd ?? DEFAULT_BATTERY_ADDON_USD}
+                      onChange={(e) =>
+                        setInput((p) => ({ ...p, batteryAddOnCostUsd: Number(e.target.value) }))
+                      }
+                      className="mt-1.5 vp-field px-3 font-mono-num text-sm"
+                    />
+                  </div>
+                )}
+              </div>
             )}
 
             <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] p-3 text-xs leading-relaxed text-[#2c333d] transition-colors hover:border-[#c7beab] has-[:checked]:border-[#14181f] has-[:checked]:bg-white">
@@ -560,7 +588,9 @@ export function SolarPaybackCalculator() {
                   ? `$${result.monthlyLoanOrLeasePaymentUsd}/mo · $${result.effectiveFinancedPricePerWatt}/W`
                   : input.financingMode === "tpo-lease"
                     ? "$0 upfront (48E TPO)"
-                    : `Gross $${result.grossCashCostUsd.toLocaleString("en-US")}`}
+                    : result.batteryAddOnCostUsd > 0
+                      ? `Solar ${result.solarOnlyCashCostUsd.toLocaleString("en-US")} + Bat ${result.batteryAddOnCostUsd.toLocaleString("en-US")}`
+                      : `Gross ${result.grossCashCostUsd.toLocaleString("en-US")}`}
               </div>
             </div>
 
@@ -574,7 +604,7 @@ export function SolarPaybackCalculator() {
                     : `${result.paybackYears.toFixed(1)} yrs`}
               </div>
               <div className="vp-kpi-sub">
-                Solar LCOE: {result.solarLcoeCentsKwh}¢/kWh
+                Simple LCOE: {result.solarLcoeCentsKwh}¢/kWh
               </div>
             </div>
 
@@ -636,9 +666,15 @@ export function SolarPaybackCalculator() {
                   </dd>
                 </div>
                 <div className="vp-leader">
-                  <dt className="text-[#646e7d]">Federal 25D Credit (2026)</dt>
+                  <dt className="text-[#646e7d]">
+                    {input.includeLegacy25dCredit
+                      ? "Legacy 25D (2025-Basis Comparison)"
+                      : "Federal 25D Credit (2026)"}
+                  </dt>
                   <dd className="font-mono-num font-semibold text-[#14181f]">
-                    ${result.legacyFederalCreditUsd.toLocaleString("en-US")}
+                    {input.includeLegacy25dCredit
+                      ? `${result.legacyFederalCreditUsd.toLocaleString("en-US")}`
+                      : "$0 (Expired)"}
                   </dd>
                 </div>
               </dl>
@@ -788,10 +824,11 @@ export function SolarPaybackCalculator() {
       </div>
 
       {/* Inline Forensic AI Solar Quote Audit */}
-      <SolarQuoteAuditWidget defaultStateCode={input.stateCode} />
+      <SolarQuoteAuditWidget key={input.stateCode} defaultStateCode={input.stateCode} />
 
       {/* Direct Local NABCEP Solar Installer Finder */}
       <LocalInstallerFinder
+        key={input.stateCode}
         trade="solar"
         defaultStateCode={input.stateCode}
         projectContext={`${result.recommendedSystemKw} kW residential solar system in ${result.state.name}, estimated $${result.grossCashCostUsd.toLocaleString("en-US")} cash benchmark`}

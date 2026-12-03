@@ -48,7 +48,7 @@ export default function PrivacyPage() {
             When you voluntarily paste a solar installer quote or upload an image of a solar
             proposal or electric utility bill to the AI Solar Quote Auditor, that content is
             transmitted over HTTPS solely to extract pricing, kW capacity, financing terms, and kWh
-            estimates via our server-side Anthropic Claude API endpoint. VoltPayback does{" "}
+            estimates via our server-side API routing proxy and Anthropic&apos;s Claude API. VoltPayback does{" "}
             <strong>not</strong> persist, log, sell, or train models on your uploaded proposals or
             utility bills; request payloads are discarded immediately after returning your audit
             result. We still recommend redacting personal account numbers or street addresses before
@@ -61,9 +61,11 @@ export default function PrivacyPage() {
             3. Local Installer Search
           </h2>
           <p className="mt-1.5">
-            City, ZIP, and state queries submitted to the Local Installer Finder are sent to web
-            search infrastructure (Firecrawl) to locate direct local provider websites and cached in
-            memory by city/trade for up to 6 hours without personal identifiers.
+            City, ZIP, state, and optional project summary queries submitted to the Local Installer
+            Finder are sent to web search infrastructure (Firecrawl) and our server-side Anthropic
+            Claude API endpoint (via our API routing proxy) to filter directories and rank direct
+            local provider websites. Search candidates are cached in memory by city/trade for up to
+            6 hours without personal identifiers.
           </p>
         </section>
 

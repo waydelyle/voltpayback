@@ -108,6 +108,13 @@ export function PropanePriceCalculator() {
                 </option>
               ))}
             </select>
+            <p className="mt-1.5 font-mono text-[11px] text-[#646e7d]">
+              {activeState.propaneSource === "baseline-estimate"
+                ? "Regional estimate (EIA weekly SHOPP excludes West Coast PADD 5)"
+                : activeState.propaneSource === "eia-state"
+                  ? `Live EIA weekly state survey (${FEED_METADATA.propane.reportDateLabel})`
+                  : `Live EIA weekly ${activeState.padd.replace("_", " ")} survey (${FEED_METADATA.propane.reportDateLabel})`}
+            </p>
           </div>
 
           <div>
@@ -304,19 +311,29 @@ export function PropanePriceCalculator() {
                 <tbody className="divide-y divide-[#efece4] font-mono-num">
                   {PROPANE_REGIONS.map((reg) => (
                     <tr key={reg.id} className={reg.id === regionId ? "bg-[#fffbeb]" : ""}>
-                      <td className="py-2.5 pr-3 font-sans font-medium text-[#14181f] !whitespace-normal">{reg.label}</td>
+                      <td className="py-2.5 pr-3 font-sans font-medium text-[#14181f] !whitespace-normal">
+                        {reg.label}
+                        {reg.isEstimate && (
+                          <span className="ml-1.5 inline-block rounded border border-[#dfd9cc] bg-[#f7f5f0] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase text-[#646e7d]">
+                            Est.
+                          </span>
+                        )}
+                      </td>
                       <td className="num py-2.5 pr-3 font-bold">${reg.latestUsdGal.toFixed(3)}</td>
                       <td
                         className={`num py-2.5 pr-3 ${
-                          reg.weekOverWeekChangeUsd > 0
-                            ? "text-[#b91c1c]"
-                            : reg.weekOverWeekChangeUsd < 0
-                              ? "text-[#0f766e]"
-                              : "text-[#646e7d]"
+                          reg.isEstimate
+                            ? "text-[#646e7d]"
+                            : reg.weekOverWeekChangeUsd > 0
+                              ? "text-[#b91c1c]"
+                              : reg.weekOverWeekChangeUsd < 0
+                                ? "text-[#0f766e]"
+                                : "text-[#646e7d]"
                         }`}
                       >
-                        {reg.weekOverWeekChangeUsd >= 0 ? "+" : ""}
-                        {reg.weekOverWeekChangeUsd.toFixed(3)}
+                        {reg.isEstimate
+                          ? "— (est.)"
+                          : `${reg.weekOverWeekChangeUsd >= 0 ? "+" : ""}${reg.weekOverWeekChangeUsd.toFixed(3)}`}
                       </td>
                       <td className="num py-2.5">${Math.round(reg.latestUsdGal * 300).toLocaleString("en-US")}</td>
                     </tr>
@@ -324,11 +341,15 @@ export function PropanePriceCalculator() {
                 </tbody>
               </table>
             </div>
+            <p className="mt-2.5 text-[11px] text-[#646e7d]">
+              EIA weekly SHOPP surveys PADD 1–4 heating states; West Coast (PADD 5) values are regional baseline estimates.
+            </p>
           </div>
         </div>
       </div>
 
       <LocalInstallerFinder
+        key={stateCode}
         trade="propane"
         defaultStateCode={stateCode}
         projectContext={`${tankSize}-gallon residential propane tank refill (~${result.gallonsNeeded} gal) in ${activeState.name}`}

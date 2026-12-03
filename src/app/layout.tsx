@@ -31,11 +31,11 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Solar Cost & 25-Year Payback Calculator (50 States) | VoltPayback",
+    default: "Solar Cost & 25-Year Payback Studio (50 States) | VoltPayback",
     template: "%s | VoltPayback",
   },
   description:
-    "Calculate 50-state solar payback, home battery sizing, weekly EIA propane prices, EV charger install costs, and heat-pump savings with live federal benchmarks.",
+    "Calculate 50-state solar payback, battery sizing, weekly EIA propane prices, EV charger costs, and heat-pump savings with live federal benchmarks.",
   applicationName: SITE_NAME,
   alternates: { canonical: SITE_URL },
   robots: { index: true, follow: true },

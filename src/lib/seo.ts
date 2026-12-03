@@ -52,7 +52,7 @@ export function buildConnectedGraph(params: {
       email: SITE_EMAIL,
       logo: {
         "@type": "ImageObject",
-        url: `${SITE_URL}/icon`,
+        url: `${SITE_URL}/apple-icon`,
       },
     },
     {

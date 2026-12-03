@@ -16,6 +16,7 @@ export function BatteryBackupCalculator() {
   );
   const [autonomyDays, setAutonomyDays] = useState(1.5);
   const [pairedSolarKw, setPairedSolarKw] = useState(7.5);
+  const [wholeHomeDailyKwh, setWholeHomeDailyKwh] = useState(24);
   const [touPeakCents, setTouPeakCents] = useState(52);
   const [touOffPeakCents, setTouOffPeakCents] = useState(22);
   const [costPerKwh, setCostPerKwh] = useState(1050);
@@ -23,6 +24,7 @@ export function BatteryBackupCalculator() {
 
   function switchScope(next: BackupScope) {
     setScope(next);
+    setWholeHomeDailyKwh(next === "whole-home" ? 38 : 24);
     setSelectedIds(
       DEFAULT_BACKUP_LOADS.filter((l) => (next === "whole-home" ? l.defaultWholeHome : l.defaultCritical)).map(
         (l) => l.id,
@@ -43,6 +45,7 @@ export function BatteryBackupCalculator() {
         selectedLoadIds: selectedIds,
         autonomyDays,
         pairedSolarKw,
+        wholeHomeDailyKwh,
         usableDodPct: 90,
         roundTripEfficiencyPct: 90,
         touPeakCentsKwh: touPeakCents,
@@ -50,7 +53,7 @@ export function BatteryBackupCalculator() {
         installedCostPerKwhUsd: costPerKwh,
         utilityBatteryRebateUsd: utilityRebate,
       }),
-    [scope, selectedIds, autonomyDays, pairedSolarKw, touPeakCents, touOffPeakCents, costPerKwh, utilityRebate],
+    [scope, selectedIds, autonomyDays, pairedSolarKw, wholeHomeDailyKwh, touPeakCents, touOffPeakCents, costPerKwh, utilityRebate],
   );
 
   return (
@@ -152,6 +155,22 @@ export function BatteryBackupCalculator() {
                 className="mt-1.5 vp-field px-3 font-mono-num text-sm"
               />
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="bat-home-kwh" className="vp-label">
+              Whole-Home Daily Usage (kWh/day, caps 4–9 PM TOU shift)
+            </label>
+            <input
+              id="bat-home-kwh"
+              type="number"
+              min={8}
+              max={150}
+              step={1}
+              value={wholeHomeDailyKwh}
+              onChange={(e) => setWholeHomeDailyKwh(Number(e.target.value))}
+              className="mt-1.5 vp-field px-3 font-mono-num text-sm"
+            />
           </div>
 
           <div className="grid grid-cols-2 items-end gap-3">
@@ -281,6 +300,12 @@ export function BatteryBackupCalculator() {
               <div className="flex justify-between border-b border-[#efece4] pb-2">
                 <dt className="text-[#646e7d]">Net TOU Spread (After 10% RTE Loss)</dt>
                 <dd className="font-mono-num font-bold text-[#0f766e]">{result.touEffectiveSpreadCents}¢/kWh</dd>
+              </div>
+              <div className="flex justify-between border-b border-[#efece4] pb-2 sm:col-span-2">
+                <dt className="text-[#646e7d]">Daily 4–9 PM Peak Shift (Capped by Peak Load)</dt>
+                <dd className="font-mono-num font-bold text-[#14181f]">
+                  {result.dailyArbitrageKwh} kWh/day (of {result.peakWindowLoadKwh} kWh peak load)
+                </dd>
               </div>
             </dl>
           </div>

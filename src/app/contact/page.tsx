@@ -2,7 +2,7 @@ import { Mail } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
 import { buildConnectedGraph, buildPageMetadata } from "@/lib/seo";
 
-const TITLE = "Contact VoltPayback — Data & Tariff Updates";
+const TITLE = "Contact Our Energy Data & Tariff Desk";
 const DESC =
   "Contact VoltPayback at hello@voltpayback.com to report state utility tariff changes, incentive updates, or technical feedback on our calculators.";
 

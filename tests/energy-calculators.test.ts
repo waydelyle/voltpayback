@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { calculateBatterySizing, DEFAULT_BACKUP_LOADS } from "@/lib/energy/battery-backup";
 import { calculateEvChargerCost } from "@/lib/energy/ev-charger";
 import { calculateHeatPumpComparison } from "@/lib/energy/heat-pump";
+import { getPropaneRegion, getStateBenchmark } from "@/lib/energy/benchmarks";
 import { calculatePropaneMetrics, NFPA_SAFE_FILL_MAX_PCT, PROPANE_BTU_PER_GALLON } from "@/lib/energy/propane";
 
 describe("Battery backup sizing engine", () => {
@@ -36,6 +37,11 @@ describe("Battery backup sizing engine", () => {
     // 50 - (18 / 0.90) = 30.0c/kWh exact RTE-adjusted arbitrage spread
     expect(critical.touEffectiveSpreadCents).toBeCloseTo(30.0, 2);
     expect(critical.touHourlyProfile).toHaveLength(24);
+    // P1-1: TOU arbitrage is capped by 4-9 PM peak window load (35% of whole-home daily kWh)
+    expect(critical.dailyArbitrageKwh).toBeLessThanOrEqual(critical.peakWindowLoadKwh);
+    expect(whole.dailyArbitrageKwh).toBeLessThanOrEqual(whole.peakWindowLoadKwh);
+    const chartDischarged = critical.touHourlyProfile.reduce((sum, h) => sum + Math.max(0, h.batteryKw), 0);
+    expect(chartDischarged).toBeCloseTo(critical.dailyArbitrageKwh, 1);
   });
 });
 
@@ -59,6 +65,11 @@ describe("Propane 80% safe-fill & BTU engine", () => {
     // Exact $/MMBtu: 3.00 / (91500 * 0.85) * 1,000,000 = 38.57
     const expectedMmbtu = (3.0 / (PROPANE_BTU_PER_GALLON * 0.85)) * 1_000_000;
     expect(res.deliveredCostPerMmbtuUsd).toBeCloseTo(expectedMmbtu, 1);
+
+    // P1-4: West Coast PADD 5 is transparently marked as an estimate
+    expect(getPropaneRegion("PADD_5").isEstimate).toBe(true);
+    expect(getStateBenchmark("CA").propaneSource).toBe("baseline-estimate");
+    expect(getStateBenchmark("HI").propaneUsdGal).toBeGreaterThan(4.0);
   });
 });
 

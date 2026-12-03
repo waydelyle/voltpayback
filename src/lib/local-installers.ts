@@ -95,6 +95,15 @@ export const BLOCKED_DIRECTORY_DOMAINS: readonly string[] = [
   "homedepot.com",
   "lowes.com",
   "costco.com",
+  "homeguide.com",
+  "buildzoom.com",
+  "solar-estimate.org",
+  "solarquotes.com",
+  "solarpowerworldonline.com",
+  "findenergy.com",
+  "quotewizard.com",
+  "hometownquotes.com",
+  "nabcep.org",
 ];
 
 const BLOCKED_SET = new Set(BLOCKED_DIRECTORY_DOMAINS);

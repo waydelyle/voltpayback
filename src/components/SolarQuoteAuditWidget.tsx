@@ -8,7 +8,7 @@ import type { SolarQuoteAuditResult } from "@/lib/quote-audit";
 const SAMPLE_QUOTE =
   "9.2 kW DC Solar Proposal (22x 415W panels + microinverters). Total financed contract price: $38,600 at 3.99% APR for 25 years. Cash option: $28,500. Estimated Year 1 production: 16,400 kWh/yr. Sales summary deducts a 30% Federal Solar Tax Credit ($11,580) to show 'net cost $27,020'.";
 
-const MAX_UPLOAD_BYTES = 3_400_000;
+const MAX_UPLOAD_BYTES = 3_100_000;
 
 export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStateCode?: string }) {
   const [stateCode, setStateCode] = useState(defaultStateCode);
@@ -30,11 +30,19 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
       return;
     }
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setImageBase64(null);
+      setImageMediaType(null);
+      setFileName(null);
+      e.target.value = "";
       setError("Please upload a JPEG, PNG, or WebP screenshot of your solar quote or electric bill.");
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setError("Image is over 3.4 MB. Crop to the pricing table or compress before uploading.");
+      setImageBase64(null);
+      setImageMediaType(null);
+      setFileName(null);
+      e.target.value = "";
+      setError("Image is over 3.1 MB. Crop to the pricing table or compress before uploading.");
       return;
     }
     const reader = new FileReader();
@@ -66,9 +74,17 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
           ...(imageBase64 && imageMediaType ? { imageBase64, imageMediaType } : {}),
         }),
       });
-      const json = (await res.json()) as SolarQuoteAuditResult & { error?: string };
-      if (!res.ok) {
-        setError(json.error || "Unable to audit quote right now.");
+      const contentType = res.headers.get("content-type") ?? "";
+      const isJson = contentType.includes("application/json");
+      const json = isJson
+        ? ((await res.json()) as SolarQuoteAuditResult & { error?: string })
+        : null;
+      if (!res.ok || !json) {
+        if (res.status === 413) {
+          setError("Image payload exceeds the 3.1 MB limit. Crop or compress your screenshot and try again.");
+        } else {
+          setError(json?.error || "Unable to audit quote right now. Please try again.");
+        }
         return;
       }
       setResult(json);
@@ -132,7 +148,7 @@ export function SolarQuoteAuditWidget({ defaultStateCode = "CA" }: { defaultStat
 
         <div className="md:col-span-2">
           <label htmlFor="audit-file" className="vp-label">
-            Optional Proposal / Utility Bill Image (JPEG, PNG, WebP ≤ 3.4 MB)
+            Optional Proposal / Utility Bill Image (JPEG, PNG, WebP ≤ 3.1 MB)
           </label>
           <div className="mt-1.5 flex flex-wrap items-center gap-3">
             <label

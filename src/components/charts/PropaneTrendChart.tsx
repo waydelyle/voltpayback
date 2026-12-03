@@ -157,10 +157,10 @@ export function PropaneTrendChart({ region }: { region: PropaneRegionRecord }) {
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
           <h3 className="font-display text-base font-bold tracking-[-0.01em] text-[#14181f]">
-            {region.weeklySeries.length}-Week EIA Retail Propane Trend — {region.label}
+            {region.isEstimate ? `Regional Propane Baseline — ${region.label}` : `${region.weeklySeries.length}-Week EIA Retail Propane Trend — ${region.label}`}
           </h3>
           <p className="mt-0.5 text-xs leading-relaxed text-[#646e7d]">
-            Official weekly survey ($/gallon, excluding taxes)
+            {region.isEstimate ? "Regional baseline estimate (EIA weekly SHOPP surveys PADD 1–4 only)" : "Official weekly survey ($/gallon, excluding taxes)"}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -169,8 +169,7 @@ export function PropaneTrendChart({ region }: { region: PropaneRegionRecord }) {
             <span className="text-xs font-medium text-[#646e7d]">/gal</span>
           </span>
           <span className={`rounded-md border px-1.5 py-1 font-mono-num text-[11px] font-semibold leading-none ${deltaTone}`}>
-            {delta > 0 ? "▲ +" : delta < 0 ? "▼ −" : "± "}
-            {Math.abs(delta).toFixed(3)} WoW
+            {region.isEstimate ? "Regional est." : `${delta > 0 ? "▲ +" : delta < 0 ? "▼ −" : "± "}${Math.abs(delta).toFixed(3)} WoW`}
           </span>
         </div>
       </div>

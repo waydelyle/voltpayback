@@ -15,8 +15,8 @@ import {
 
 export const maxDuration = 30;
 
-const MAX_RAW_BODY_BYTES = 5_200_000;
-const MAX_IMAGE_BYTES = 3_500_000;
+const MAX_RAW_BODY_BYTES = 4_400_000;
+const MAX_IMAGE_BYTES = 3_150_000;
 const UPSTREAM_TIMEOUT_MS = 22_000;
 const ALLOWED_MIME_TYPES = new Set<string>(["image/jpeg", "image/png", "image/webp"]);
 const BASE64_REGEX = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -27,7 +27,7 @@ const textDailyCap = new DailyCap(400);
 const RequestSchema = z.object({
   stateCode: z.string().trim().min(2).max(2).default("CA"),
   quoteText: z.string().max(8000).optional().default(""),
-  imageBase64: z.string().max(5_000_000).optional(),
+  imageBase64: z.string().max(4_300_000).optional(),
   imageMediaType: z.string().max(40).optional(),
 });
 
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
 
   const contentLength = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(contentLength) && contentLength > MAX_RAW_BODY_BYTES) {
-    return NextResponse.json({ error: "Request payload too large (max 5 MB)." }, { status: 413 });
+    return NextResponse.json({ error: "Request payload too large (max 4.4 MB)." }, { status: 413 });
   }
 
   const ip = getClientIp(request);
@@ -105,7 +105,7 @@ export async function POST(request: Request) {
   try {
     const rawText = await request.text();
     if (Buffer.byteLength(rawText, "utf8") > MAX_RAW_BODY_BYTES) {
-      return NextResponse.json({ error: "Request payload too large (max 5 MB)." }, { status: 413 });
+      return NextResponse.json({ error: "Request payload too large (max 4.4 MB)." }, { status: 413 });
     }
     parsedBody = RequestSchema.parse(JSON.parse(rawText));
   } catch {
@@ -133,7 +133,7 @@ export async function POST(request: Request) {
     const approxBytes = Math.floor((stripped.length * 3) / 4);
     if (approxBytes > MAX_IMAGE_BYTES) {
       return NextResponse.json(
-        { error: "Image exceeds 3.5 MB limit. Crop or compress the proposal image." },
+        { error: "Image exceeds 3.1 MB limit. Crop or compress the proposal image." },
         { status: 413 },
       );
     }

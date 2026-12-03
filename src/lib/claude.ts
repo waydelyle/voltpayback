@@ -45,5 +45,5 @@ export function textOf(message: Anthropic.Message): string {
 }
 
 export function isTemporarilyUnavailable(error: unknown): boolean {
-  return error instanceof Anthropic.APIError && (error.status === 503 || error.status === 402);
+  return error instanceof Anthropic.APIError && (error.status === 503 || error.status === 402 || error.status === 429 || error.status === 529);
 }

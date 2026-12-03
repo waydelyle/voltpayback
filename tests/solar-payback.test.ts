@@ -48,17 +48,34 @@ describe("50-state solar payback engine", () => {
     expect(res.effectiveFinancedPricePerWatt).toBeGreaterThan(input.cashPricePerWatt);
   });
 
-  it("improves blended kWh value in CA NEM 3.0 when battery self-consumption is enabled", () => {
-    const noBat = calculateSolarPayback({
-      ...buildDefaultSolarInput("CA"),
-      pairedWithBatterySelfConsumption: false,
-    });
+  it("defaults CA NEM 3.0 to solar-only and adds explicit battery cost + Year-13 reserve when enabled", () => {
+    const caDefault = buildDefaultSolarInput("CA");
+    expect(caDefault.pairedWithBatterySelfConsumption).toBe(false);
+
+    const noBat = calculateSolarPayback(caDefault);
+    expect(noBat.batteryAddOnCostUsd).toBe(0);
+    expect(noBat.schedule[12].maintenanceReserveUsd).toBe(1800);
+
     const withBat = calculateSolarPayback({
-      ...buildDefaultSolarInput("CA"),
+      ...caDefault,
       pairedWithBatterySelfConsumption: true,
+      batteryAddOnCostUsd: 13_500,
     });
     expect(withBat.effectiveBlendedRateCents).toBeGreaterThan(noBat.effectiveBlendedRateCents);
-    expect(withBat.netSavings25YrUsd).toBeGreaterThan(noBat.netSavings25YrUsd);
+    expect(withBat.batteryAddOnCostUsd).toBe(13_500);
+    expect(withBat.grossCashCostUsd).toBe(noBat.grossCashCostUsd + 13_500);
+    expect(withBat.schedule[12].maintenanceReserveUsd).toBe(3200);
+  });
+
+  it("bases optional legacy 25D credit on cash hardware cost rather than dealer-fee loan principal", () => {
+    const loanWith25d = calculateSolarPayback({
+      ...buildDefaultSolarInput("TX"),
+      financingMode: "solar-loan",
+      dealerFeePct: 25,
+      includeLegacy25dCredit: true,
+    });
+    expect(loanWith25d.dealerFeeTrapUsd).toBeGreaterThan(0);
+    expect(loanWith25d.legacyFederalCreditUsd).toBe(Math.round(loanWith25d.grossCashCostUsd * 0.3));
   });
 
   it("computes standard loan amortization and round-trips shareable URL state", () => {
@@ -80,5 +97,20 @@ describe("50-state solar payback engine", () => {
     expect(parsed.financingMode).toBe("solar-loan");
     expect(parsed.dealerFeePct).toBe(18);
     expect(parsed.extraStateUtilityRebateUsd).toBe(1500);
+
+    const tpoOrig = {
+      ...buildDefaultSolarInput("CA"),
+      financingMode: "tpo-lease" as const,
+      tpoInitialDiscountPct: 22,
+      tpoAnnualEscalatorPct: 3.4,
+      pairedWithBatterySelfConsumption: true,
+      batteryAddOnCostUsd: 15_000,
+    };
+    const tpoParsed = parseSolarInputFromParams(serializeSolarInputToParams(tpoOrig));
+    expect(tpoParsed.financingMode).toBe("tpo-lease");
+    expect(tpoParsed.tpoInitialDiscountPct).toBe(22);
+    expect(tpoParsed.tpoAnnualEscalatorPct).toBe(3.4);
+    expect(tpoParsed.pairedWithBatterySelfConsumption).toBe(true);
+    expect(tpoParsed.batteryAddOnCostUsd).toBe(15_000);
   });
 });

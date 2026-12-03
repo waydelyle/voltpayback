@@ -308,6 +308,7 @@ export function HeatPumpCalculator() {
       </div>
 
       <LocalInstallerFinder
+        key={stateCode}
         trade="heat-pump"
         defaultStateCode={stateCode}
         projectContext={`Cold-climate heat pump (HSPF2 ${hspf2}, ${result.annualHeatingLoadMmbtu} MMBtu/yr home load) in ${result.stateName}`}

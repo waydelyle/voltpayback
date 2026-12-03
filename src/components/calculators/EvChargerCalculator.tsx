@@ -289,7 +289,7 @@ export function EvChargerCalculator() {
                 ${result.annualFuelSavingsUsd.toLocaleString("en-US")}/yr
               </div>
               <div className="vp-kpi-sub">
-                {result.paybackMonths ? `Payback: ${result.paybackMonths} mos` : "Verify utility rate"}
+                {result.paybackMonths ? `EV fuel savings vs install: ${result.paybackMonths} mos` : "Verify utility rate"}
               </div>
             </div>
           </div>
@@ -329,6 +329,7 @@ export function EvChargerCalculator() {
       </div>
 
       <LocalInstallerFinder
+        key={stateCode}
         trade="ev-charger"
         defaultStateCode={stateCode}
         projectContext={`Level 2 EV charger (${CIRCUIT_TIERS[circuitTier].label}, ${wireRunFeet} ft run) in ${result.stateName}`}

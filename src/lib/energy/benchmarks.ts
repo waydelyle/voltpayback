@@ -13,7 +13,7 @@ export interface StateEnergyRecord {
   natGasUsdMcf: number;
   natGasUsdTherm: number;
   propaneUsdGal: number;
-  propaneSource: "eia-state" | "eia-padd";
+  propaneSource: "eia-state" | "eia-padd" | "baseline-estimate";
   peakSunHours: number;
   benchmarkCashPricePerWatt: number;
   netMeteringTier: NetMeteringTier;
@@ -33,6 +33,7 @@ export interface PropaneRegionRecord {
   priorWeekUsdGal: number;
   weekOverWeekChangeUsd: number;
   weeklySeries: Array<{ date: string; priceUsdGal: number }>;
+  isEstimate?: boolean;
 }
 
 export interface EnergyBenchmarksDataset {

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAtIso": "2026-12-03T12:32:27.641Z",
+  "generatedAtIso": "2026-12-03T13:25:35.346Z",
   "file": "data/eia-energy-benchmarks.json",
-  "sha256": "5ce6632904141168fb694d4ced39e4bf57a9d595cd1397236a2bb119ea227f81",
+  "sha256": "a13d68cc5ff403f5c311cf75ca9da689b3cf994e46e7b8620dd29def530e251b",
   "stateCount": 51,
   "propaneRegionCount": 9,
   "feedModes": {
