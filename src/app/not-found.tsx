@@ -3,7 +3,9 @@ import { ArrowRight } from "lucide-react";
 
 const TOOLS = [
   { href: "/", label: "50-State Solar Cost & Payback Studio" },
+  { href: "/solar-panel-tilt-angle-calculator", label: "Solar Panel Tilt Angle Calculator" },
   { href: "/battery-backup-calculator", label: "Home Battery Backup Sizing" },
+  { href: "/battery-runtime-calculator", label: "DC & AC Battery Runtime & Amp-Hour Calculator" },
   { href: "/propane-price-calculator", label: "Weekly EIA Propane Prices & 80% Tank Fill" },
   { href: "/ev-charger-cost-calculator", label: "Level 2 EV Charger Cost Calculator" },
   { href: "/heat-pump-vs-gas-calculator", label: "Heat Pump vs Gas & Propane Payback" },

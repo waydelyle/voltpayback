@@ -6,6 +6,7 @@ const ROUTES: Array<{ path: string; priority: number; changeFrequency: "weekly" 
   { path: "/", priority: 1.0, changeFrequency: "weekly" },
   { path: "/solar-panel-tilt-angle-calculator", priority: 0.9, changeFrequency: "monthly" },
   { path: "/battery-backup-calculator", priority: 0.9, changeFrequency: "monthly" },
+  { path: "/battery-runtime-calculator", priority: 0.9, changeFrequency: "monthly" },
   { path: "/propane-price-calculator", priority: 0.95, changeFrequency: "weekly" },
   { path: "/ev-charger-cost-calculator", priority: 0.9, changeFrequency: "monthly" },
   { path: "/heat-pump-vs-gas-calculator", priority: 0.9, changeFrequency: "weekly" },

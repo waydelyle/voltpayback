@@ -150,6 +150,30 @@ export default function MethodologyPage() {
               .
             </li>
             <li>
+              <strong>DC &amp; AC Battery Runtime (Peukert&apos;s Law):</strong> For 12V–48V and
+              custom banks, total DC draw includes inverter efficiency and no-load standby power:{" "}
+              <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
+                P_dc = P_dc_direct + (P_ac ÷ η_inv) + P_idle
+              </code>
+              . Above the C20 reference current{" "}
+              <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
+                I_ref = C_nom ÷ 20
+              </code>
+              , effective capacity derates via{" "}
+              <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
+                C_eff = C_nom × (I_ref ÷ I_dc)^(k − 1)
+              </code>{" "}
+              (k = 1.03 LiFePO4, 1.05 NMC, 1.15 AGM, 1.20 Flooded) before applying chemistry DoD. See
+              the{" "}
+              <Link
+                href="/battery-runtime-calculator"
+                className="font-semibold text-[#b45309] underline underline-offset-2 hover:text-[#92400e]"
+              >
+                Battery Runtime &amp; Amp-Hour Calculator
+              </Link>
+              .
+            </li>
+            <li>
               <strong>Propane 80% Safe-Fill &amp; BTU:</strong> Tank fill gallons cap at{" "}
               <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
                 0.80 × TankCapacity

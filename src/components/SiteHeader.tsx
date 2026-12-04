@@ -9,9 +9,10 @@ const NAV_LINKS = [
   { href: "/", label: "Solar Payback" },
   { href: "/solar-panel-tilt-angle-calculator", label: "Tilt Angle" },
   { href: "/battery-backup-calculator", label: "Battery Backup" },
-  { href: "/propane-price-calculator", label: "Propane Prices" },
+  { href: "/battery-runtime-calculator", label: "Battery Runtime" },
+  { href: "/propane-price-calculator", label: "Propane" },
   { href: "/ev-charger-cost-calculator", label: "EV Charger" },
-  { href: "/heat-pump-vs-gas-calculator", label: "Heat Pump vs Gas" },
+  { href: "/heat-pump-vs-gas-calculator", label: "Heat Pump" },
   { href: "/methodology", label: "Methodology" },
 ] as const;
 
@@ -71,7 +72,7 @@ export function SiteHeader() {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap px-2 text-[13px] font-medium tracking-[-0.005em] transition-colors after:absolute after:inset-x-2 after:-bottom-px xl:px-3 xl:text-[13.5px] xl:after:inset-x-3 after:h-[2px] after:origin-left after:transition-transform after:duration-200 ${
+                className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap px-1.5 text-[12.5px] font-medium tracking-[-0.005em] transition-colors after:absolute after:inset-x-1.5 after:-bottom-px xl:px-2.5 xl:text-[13px] xl:after:inset-x-2.5 after:h-[2px] after:origin-left after:transition-transform after:duration-200 ${
                   active
                     ? "text-[#14181f] after:scale-x-100 after:bg-[#d97706]"
                     : "text-[#47505e] after:scale-x-0 after:bg-[#14181f] hover:text-[#14181f] hover:after:scale-x-100"

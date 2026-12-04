@@ -6,6 +6,7 @@ const CALC_LINKS = [
   { href: "/", label: "50-State Solar Payback Calculator" },
   { href: "/solar-panel-tilt-angle-calculator", label: "Solar Panel Tilt Angle Calculator" },
   { href: "/battery-backup-calculator", label: "Home Battery Backup Sizing" },
+  { href: "/battery-runtime-calculator", label: "DC & AC Battery Runtime & Ah" },
   { href: "/propane-price-calculator", label: "Weekly EIA Propane Price & Fill" },
   { href: "/ev-charger-cost-calculator", label: "Level 2 EV Charger Install Cost" },
   { href: "/heat-pump-vs-gas-calculator", label: "Heat Pump vs Gas & Propane" },
