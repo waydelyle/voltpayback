@@ -34,23 +34,37 @@ export interface SolarTiltToolResult {
   assumptions: string;
 }
 
-function optionalNumber(value: unknown): number | undefined | null {
-  if (value === undefined || value === null) return undefined;
-  const n = Number(value);
+const DECIMAL_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+
+/**
+ * Strict numeric read: a finite number, or a non-empty decimal string. Returns null for everything else,
+ * so "", whitespace, booleans, arrays and objects are rejected instead of being coerced to 0 by Number().
+ */
+function strictNumber(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!DECIMAL_NUMBER.test(trimmed)) return null;
+  const n = Number(trimmed);
   return Number.isFinite(n) ? n : null;
 }
 
+/** undefined = field omitted (undefined or null); null = present but not a valid number. */
+function optionalNumber(value: unknown): number | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  return strictNumber(value);
+}
+
 /** Pure, deterministic tilt & orientation geometry (no network). */
-export function calculateSolarTiltForAgent(input: Record<string, unknown>): SolarTiltToolResult | ToolError {
-  const latitude = Number(input.latitude_deg);
-  if (
-    input.latitude_deg === undefined ||
-    input.latitude_deg === null ||
-    !Number.isFinite(latitude) ||
-    latitude < TILT_LATITUDE_MIN ||
-    latitude > TILT_LATITUDE_MAX
-  ) {
-    return { error: "latitude_deg must be between -65 and 65 (negative for the Southern Hemisphere)." };
+export function calculateSolarTiltForAgent(rawInput: unknown): SolarTiltToolResult | ToolError {
+  if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
+    return { error: "Input must be an object with a numeric latitude_deg." };
+  }
+  const input = rawInput as Record<string, unknown>;
+
+  const latitude = strictNumber(input.latitude_deg);
+  if (latitude === null || latitude < TILT_LATITUDE_MIN || latitude > TILT_LATITUDE_MAX) {
+    return { error: "latitude_deg must be a number between -65 and 65 (negative for the Southern Hemisphere)." };
   }
 
   const pitchRise = optionalNumber(input.roof_pitch_rise_per_12);

@@ -19,6 +19,7 @@ import {
   METERS_PER_FOOT,
   parseSolarTiltFromParams,
   PRACTICAL_MIN_TILT_DEG,
+  resolveTypedLatitudeDeg,
   ROOF_PITCH_TABLE,
   serializeSolarTiltToParams,
   SOLAR_TILT_LIMITS,
@@ -95,6 +96,9 @@ export function SolarTiltCalculator() {
   useWebMcpTools(solarTiltWebMcpTools);
   const [state, setState] = useState<SolarTiltState>(() => buildDefaultSolarTiltState());
   const [diagramView, setDiagramView] = useState<DiagramView>("fixed");
+  // Raw text of the latitude field while it has focus. React resets a controlled number input to its
+  // value prop after every keystroke, which would erase a typed "-" before the digits arrive.
+  const [latitudeDraft, setLatitudeDraft] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [provenance, setProvenance] = useState<ProvenanceBanner | null>(null);
   const userEditedRef = useRef(false);
@@ -340,21 +344,27 @@ export function SolarTiltCalculator() {
             <div className="mt-3 grid grid-cols-[1fr_auto] items-end gap-3">
               <div>
                 <label htmlFor="tilt-lat" className="vp-label">
-                  Exact Latitude (°)
+                  Latitude ° (− = South)
                 </label>
                 <input
                   id="tilt-lat"
                   type="number"
                   inputMode="decimal"
-                  min={0}
+                  min={TILT_LATITUDE_MIN}
                   max={TILT_LATITUDE_MAX}
                   step={0.01}
-                  value={Math.abs(state.latitudeDeg)}
-                  onChange={(e) =>
-                    updateState((p) =>
-                      applyTiltLatitude(p, (p.latitudeDeg < 0 ? -1 : 1) * Math.abs(Number(e.target.value))),
-                    )
-                  }
+                  value={latitudeDraft ?? Math.abs(state.latitudeDeg)}
+                  onChange={(e) => {
+                    // At rest the field shows |latitude|. A typed minus flips to the Southern Hemisphere,
+                    // and a blank mid-edit keeps the current latitude instead of snapping to 0° N.
+                    const typed = e.target.value;
+                    setLatitudeDraft(typed);
+                    updateState((p) => {
+                      const next = resolveTypedLatitudeDeg(p.latitudeDeg, typed);
+                      return next === null ? p : applyTiltLatitude(p, next);
+                    });
+                  }}
+                  onBlur={() => setLatitudeDraft(null)}
                   className="mt-1.5 vp-field px-3 font-mono-num text-sm"
                 />
               </div>

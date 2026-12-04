@@ -1099,15 +1099,49 @@ export function serializeSolarTiltToParams(state: SolarTiltState): URLSearchPara
   return p;
 }
 
-export const SOLAR_TILT_URL_KEYS = ["city", "lat", "mount", "pitch", "az", "kw", "rate", "psh", "len", "rtilt"] as const;
+export const SOLAR_TILT_URL_KEYS = [
+  "city",
+  "lat",
+  "mount",
+  "pitch",
+  "az",
+  "kw",
+  "rate",
+  "psh",
+  "len",
+  "unit",
+  "rtilt",
+] as const;
+
+/**
+ * Reads a numeric URL/handoff param. Missing, empty and whitespace-only values return null;
+ * Number("") and Number(" ") are 0, which would otherwise be clamped up to a field's minimum.
+ */
+function readNumericParam(params: URLSearchParams, key: string): number | null {
+  const raw = params.get(key);
+  if (raw === null || raw.trim() === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Resolves text typed into the absolute "Exact latitude" field into a signed latitude.
+ * A leading minus selects the Southern Hemisphere; an unsigned value keeps the current hemisphere.
+ * Returns null (leave the latitude alone) while the field is blank, or while a Southern Hemisphere
+ * entry reads zero ("0", "0."), because 0° counts as northern and would flip the roof's bearing mid-edit.
+ */
+export function resolveTypedLatitudeDeg(currentLatitudeDeg: number, typed: string): number | null {
+  const trimmed = typed.trim();
+  if (trimmed === "") return null;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value)) return null;
+  if (value < 0) return value;
+  if (value === 0) return currentLatitudeDeg < 0 ? null : 0;
+  return currentLatitudeDeg < 0 ? -value : value;
+}
 
 export function parseSolarTiltFromParams(params: URLSearchParams, base?: SolarTiltState): SolarTiltState {
-  const num = (key: string): number | null => {
-    const raw = params.get(key);
-    if (raw === null || raw.trim() === "") return null;
-    const n = Number(raw);
-    return Number.isFinite(n) ? n : null;
-  };
+  const num = (key: string): number | null => readNumericParam(params, key);
 
   let state = base ?? buildDefaultSolarTiltState();
   const city = findTiltCity(params.get("city"));
@@ -1154,18 +1188,16 @@ export function applySolarTiltHandoffParams(current: SolarTiltState, params: URL
     }
   }
   const lim = SOLAR_TILT_LIMITS;
-  if (params.has("kw")) {
-    const kw = Number(params.get("kw"));
-    if (Number.isFinite(kw)) next.systemSizeKw = roundTo(clamp(kw, lim.systemSizeKw.min, lim.systemSizeKw.max), 2);
+  const kw = readNumericParam(params, "kw");
+  if (kw !== null) {
+    next.systemSizeKw = roundTo(clamp(kw, lim.systemSizeKw.min, lim.systemSizeKw.max), 2);
   }
-  if (params.has("rate")) {
-    const rate = Number(params.get("rate"));
-    if (Number.isFinite(rate)) {
-      next.electricityRateCentsKwh = roundTo(
-        clamp(rate, lim.electricityRateCentsKwh.min, lim.electricityRateCentsKwh.max),
-        2,
-      );
-    }
+  const rate = readNumericParam(params, "rate");
+  if (rate !== null) {
+    next.electricityRateCentsKwh = roundTo(
+      clamp(rate, lim.electricityRateCentsKwh.min, lim.electricityRateCentsKwh.max),
+      2,
+    );
   }
   return next;
 }

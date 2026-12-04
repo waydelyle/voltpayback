@@ -459,6 +459,38 @@ function clampRoofYieldFactorPct(val: number): number {
   return roundTo(clamp(val, ROOF_YIELD_FACTOR_PCT_RANGE.min, ROOF_YIELD_FACTOR_PCT_RANGE.max), 1);
 }
 
+/**
+ * Reads a numeric URL/handoff param. Missing, empty and whitespace-only values return null;
+ * Number("") and Number(" ") are 0, which would otherwise be clamped up to a field's minimum.
+ */
+function readNumericParam(params: URLSearchParams, key: string): number | null {
+  const raw = params.get(key);
+  if (raw === null || raw.trim() === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * The input as it should be written to vp_job_v1. A half-typed Tilt-studio yield factor (below 40,
+ * above 100, or a cleared field) is replaced by the clamped value the engine actually applied, and a
+ * non-finite one is dropped, so it can never fail job-store validation and silently stop persistence.
+ */
+export function toStorableSolarInput(
+  input: SolarPaybackInput,
+  result: Pick<SolarPaybackResult, "effectiveInputs">,
+): SolarPaybackInput {
+  const raw = input.roofYieldFactorPct;
+  if (raw === undefined) return input;
+  if (!Number.isFinite(raw)) {
+    const withoutOverride = { ...input };
+    delete withoutOverride.roofYieldFactorPct;
+    return withoutOverride;
+  }
+  const { min, max } = ROOF_YIELD_FACTOR_PCT_RANGE;
+  if (raw >= min && raw <= max) return input;
+  return { ...input, roofYieldFactorPct: clampRoofYieldFactorPct(result.effectiveInputs.roofYieldFactorPct) };
+}
+
 export function parseSolarInputFromParams(params: URLSearchParams): SolarPaybackInput {
   const st = params.get("st") || "CA";
   const base = buildDefaultSolarInput(st);
@@ -468,6 +500,8 @@ export function parseSolarInputFromParams(params: URLSearchParams): SolarPayback
     const n = Number(raw);
     return Number.isFinite(n) ? n : fallback;
   };
+  const kwParam = readNumericParam(params, "kw");
+  const yfParam = readNumericParam(params, "yf");
   const roofRaw = params.get("roof");
   const finRaw = params.get("fin");
   const umRaw = params.get("um");
@@ -499,15 +533,11 @@ export function parseSolarInputFromParams(params: URLSearchParams): SolarPayback
     ...(params.has("batkwh") && Number.isFinite(Number(params.get("batkwh")))
       ? { batteryNameplateKwh: roundTo(clamp(Number(params.get("batkwh")), 5, 81), 1) }
       : {}),
-    ...(params.has("kw") && Number.isFinite(Number(params.get("kw")))
-      ? { systemSizeKwOverride: roundTo(clamp(Number(params.get("kw")), 2.4, 28.0), 2) }
-      : {}),
+    ...(kwParam !== null ? { systemSizeKwOverride: roundTo(clamp(kwParam, 2.4, 28.0), 2) } : {}),
     ...(params.has("add") && Number.isFinite(Number(params.get("add"))) && Number(params.get("add")) > 0
       ? { plannedLoadKwh: Math.round(clamp(Number(params.get("add")), 0, 30_000)) }
       : {}),
-    ...(params.get("yf") && Number.isFinite(Number(params.get("yf")))
-      ? { roofYieldFactorPct: clampRoofYieldFactorPct(Number(params.get("yf"))) }
-      : {}),
+    ...(yfParam !== null ? { roofYieldFactorPct: clampRoofYieldFactorPct(yfParam) } : {}),
     includeLegacy25dCredit: params.get("itc25") === "1",
   };
 }
@@ -533,11 +563,9 @@ export function applySolarHandoffParams(
       };
     }
   }
-  if (params.has("kw")) {
-    const kw = Number(params.get("kw"));
-    if (Number.isFinite(kw)) {
-      next.systemSizeKwOverride = roundTo(clamp(kw, 2.4, 28.0), 2);
-    }
+  const kw = readNumericParam(params, "kw");
+  if (kw !== null) {
+    next.systemSizeKwOverride = roundTo(clamp(kw, 2.4, 28.0), 2);
   }
   if (params.has("bat")) {
     next.pairedWithBatterySelfConsumption = params.get("bat") === "1";
@@ -560,11 +588,9 @@ export function applySolarHandoffParams(
       next.plannedLoadKwh = Math.round(clamp(add, 0, 30_000));
     }
   }
-  if (params.get("yf")) {
-    const yf = Number(params.get("yf"));
-    if (Number.isFinite(yf)) {
-      next.roofYieldFactorPct = clampRoofYieldFactorPct(yf);
-    }
+  const yf = readNumericParam(params, "yf");
+  if (yf !== null) {
+    next.roofYieldFactorPct = clampRoofYieldFactorPct(yf);
   }
   return next;
 }

@@ -62,10 +62,47 @@ function fmt(value: number): string {
   return `${value.toFixed(1)}°`;
 }
 
-function DiagramSvg(props: TiltAngleDiagramProps & { compact: boolean }) {
-  const L = props.compact ? COMPACT : REGULAR;
-  const tilt = Math.min(90, Math.max(0, props.panelTiltDeg));
-  const poleSide = props.equatorSide === "South" ? "North" : "South";
+export interface TiltDiagramSun {
+  id: "summer" | "equinox" | "winter";
+  /** Angle up from the equator-side horizon; passes 90° when the sun is poleward of the zenith. */
+  angleDeg: number;
+  x: number;
+  y: number;
+  /** Centre x and first-baseline y of the two-line label, clamped inside the viewBox. */
+  labelX: number;
+  labelY: number;
+}
+
+export interface TiltDiagramGeometry {
+  layout: Layout;
+  tiltDeg: number;
+  pivot: { x: number; y: number };
+  top: { x: number; y: number };
+  centre: { x: number; y: number };
+  /** Distance from the panel centre to each sun; shrinks when a high sun would otherwise leave the frame. */
+  sunRadius: number;
+  glyphRadius: number;
+  /** Half the width reserved for a sun label. */
+  labelHalfWidth: number;
+  suns: TiltDiagramSun[];
+}
+
+type TiltDiagramAngles = Pick<
+  TiltAngleDiagramProps,
+  | "panelTiltDeg"
+  | "summerNoonElevationDeg"
+  | "equinoxNoonElevationDeg"
+  | "winterNoonElevationDeg"
+  | "summerSunPolewardOfZenith"
+>;
+
+/**
+ * Pure layout for the diagram. Every sun glyph and label is kept inside the viewBox for any
+ * panel tilt from 0° to 90° and any noon-sun angle, including direct renders outside the calculator.
+ */
+export function computeTiltDiagramGeometry(input: TiltDiagramAngles, compact: boolean): TiltDiagramGeometry {
+  const L = compact ? COMPACT : REGULAR;
+  const tilt = Number.isFinite(input.panelTiltDeg) ? Math.min(90, Math.max(0, input.panelTiltDeg)) : 0;
 
   // The equator-facing horizon is on the left; the panel rises toward the pole on the right.
   const pivot = { x: L.pivotX, y: L.groundY };
@@ -76,19 +113,59 @@ function DiagramSvg(props: TiltAngleDiagramProps & { compact: boolean }) {
   const top = along(tilt, L.panelLength);
   const centre = along(tilt, L.panelLength / 2);
 
-  // Angle of each noon sun measured up from the equator-side horizon (can pass 90° in the tropics).
-  const summerAngle = props.summerSunPolewardOfZenith
-    ? 180 - props.summerNoonElevationDeg
-    : props.summerNoonElevationDeg;
-  const sunAt = (angleDeg: number, radius = L.sunRadius) => ({
+  const glyphRadius = compact ? 6.5 : 8;
+  const halo = glyphRadius + 4;
+  const labelLift = glyphRadius + (compact ? 20 : 24); // sun centre down to the caption baseline
+  const labelHalfWidth = compact ? 24 : 30;
+  const minLabelY = L.smallFont + 1; // caption cap height below the top edge
+
+  const elevation = (deg: number) => (Number.isFinite(deg) ? Math.min(90, Math.max(0, deg)) : 0);
+  const summer = elevation(input.summerNoonElevationDeg);
+  const angles: Array<Pick<TiltDiagramSun, "id" | "angleDeg">> = [
+    { id: "summer", angleDeg: input.summerSunPolewardOfZenith ? 180 - summer : summer },
+    { id: "equinox", angleDeg: elevation(input.equinoxNoonElevationDeg) },
+    { id: "winter", angleDeg: elevation(input.winterNoonElevationDeg) },
+  ];
+
+  // A steep panel lifts its centre; pull the suns in so the highest one and its label stay in frame.
+  const highest = Math.max(0.01, ...angles.map((a) => Math.sin(a.angleDeg * DEG)));
+  const sunRadius = Math.min(L.sunRadius, (centre.y - labelLift - minLabelY) / highest);
+
+  const suns = angles.map((a): TiltDiagramSun => {
+    const x = centre.x - sunRadius * Math.cos(a.angleDeg * DEG);
+    const y = centre.y - sunRadius * Math.sin(a.angleDeg * DEG);
+    return {
+      ...a,
+      x: Math.min(L.width - halo, Math.max(halo, x)),
+      y: Math.max(halo, y),
+      labelX: Math.min(L.width - labelHalfWidth - 2, Math.max(labelHalfWidth + 2, x)),
+      labelY: Math.max(minLabelY, y - labelLift),
+    };
+  });
+
+  return { layout: L, tiltDeg: tilt, pivot, top, centre, sunRadius, glyphRadius, labelHalfWidth, suns };
+}
+
+function DiagramSvg(props: TiltAngleDiagramProps & { compact: boolean }) {
+  const geometry = computeTiltDiagramGeometry(props, props.compact);
+  const { layout: L, tiltDeg: tilt, pivot, top, centre, sunRadius, glyphRadius: glyph } = geometry;
+  const poleSide = props.equatorSide === "South" ? "North" : "South";
+
+  const along = (deg: number, length: number) => ({
+    x: pivot.x + length * Math.cos(deg * DEG),
+    y: pivot.y - length * Math.sin(deg * DEG),
+  });
+  const sunAt = (angleDeg: number, radius = sunRadius) => ({
     x: centre.x - radius * Math.cos(angleDeg * DEG),
     y: centre.y - radius * Math.sin(angleDeg * DEG),
   });
+  const placed = (id: TiltDiagramSun["id"]) => geometry.suns.find((sun) => sun.id === id)!;
+  const summerAngle = placed("summer").angleDeg;
 
   const suns = [
     {
-      id: "summer",
       caption: "SUMMER",
+      ...placed("summer"),
       angle: summerAngle,
       elevation: props.summerNoonElevationDeg,
       color: AMBER,
@@ -97,9 +174,9 @@ function DiagramSvg(props: TiltAngleDiagramProps & { compact: boolean }) {
       arc: props.compact ? 34 : 44,
     },
     {
-      id: "equinox",
       caption: "EQUINOX",
-      angle: props.equinoxNoonElevationDeg,
+      ...placed("equinox"),
+      angle: placed("equinox").angleDeg,
       elevation: props.equinoxNoonElevationDeg,
       color: MUTED,
       text: MUTED,
@@ -107,9 +184,9 @@ function DiagramSvg(props: TiltAngleDiagramProps & { compact: boolean }) {
       arc: 0,
     },
     {
-      id: "winter",
       caption: "WINTER",
-      angle: props.winterNoonElevationDeg,
+      ...placed("winter"),
+      angle: placed("winter").angleDeg,
       elevation: props.winterNoonElevationDeg,
       color: EMERALD,
       text: EMERALD,
@@ -118,9 +195,8 @@ function DiagramSvg(props: TiltAngleDiagramProps & { compact: boolean }) {
     },
   ];
 
-  const sweepStart = sunAt(props.winterNoonElevationDeg);
+  const sweepStart = sunAt(placed("winter").angleDeg);
   const sweepEnd = sunAt(summerAngle);
-  const glyph = props.compact ? 6.5 : 8;
   const normalLength = props.compact ? 44 : 58;
   const normalEnd = {
     x: centre.x - normalLength * Math.sin(tilt * DEG),
@@ -159,7 +235,7 @@ function DiagramSvg(props: TiltAngleDiagramProps & { compact: boolean }) {
 
       {/* Annual sweep of the noon sun between the solstices */}
       <path
-        d={`M${sweepStart.x.toFixed(1)},${sweepStart.y.toFixed(1)} A${L.sunRadius},${L.sunRadius} 0 0 1 ${sweepEnd.x.toFixed(1)},${sweepEnd.y.toFixed(1)}`}
+        d={`M${sweepStart.x.toFixed(1)},${sweepStart.y.toFixed(1)} A${sunRadius.toFixed(1)},${sunRadius.toFixed(1)} 0 0 1 ${sweepEnd.x.toFixed(1)},${sweepEnd.y.toFixed(1)}`}
         fill="none"
         stroke={GRID}
         strokeWidth="2"
@@ -206,9 +282,8 @@ function DiagramSvg(props: TiltAngleDiagramProps & { compact: boolean }) {
 
       {/* Noon sun rays */}
       {suns.map((sun) => {
-        const at = sunAt(sun.angle);
+        const at = { x: sun.x, y: sun.y };
         const rayEnd = sunAt(sun.angle, 10);
-        const labelAbove = at.y - glyph - (props.compact ? 20 : 24);
         const arcStart = { x: centre.x - sun.arc, y: centre.y };
         const arcEnd = sunAt(sun.angle, sun.arc);
         return (
@@ -240,11 +315,11 @@ function DiagramSvg(props: TiltAngleDiagramProps & { compact: boolean }) {
               </>
             )}
             {(sun.id !== "equinox" || !props.compact) && (
-              <text x={at.x} y={labelAbove} textAnchor="middle" fill={sun.text}>
-                <tspan x={at.x} fontSize={L.smallFont - 0.5} fontWeight={600} letterSpacing="0.08em">
+              <text x={sun.labelX} y={sun.labelY} textAnchor="middle" fill={sun.text}>
+                <tspan x={sun.labelX} fontSize={L.smallFont - 0.5} fontWeight={600} letterSpacing="0.08em">
                   {sun.caption}
                 </tspan>
-                <tspan x={at.x} dy={L.fontSize + 1} fontSize={L.fontSize} fontWeight={700}>
+                <tspan x={sun.labelX} dy={L.fontSize + 1} fontSize={L.fontSize} fontWeight={700}>
                   {fmt(sun.elevation)}
                 </tspan>
               </text>

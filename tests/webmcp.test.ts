@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerWebMcpTools, WEBMCP_MAX_OUTPUT_CHARS } from "@/hooks/useWebMcpTools";
 import type { WebMcpRegisterToolOptions, WebMcpToolDefinition } from "@/types/webmcp";
 import { solarPaybackWebMcpTools } from "@/lib/webmcp/solar-payback-tool";
-import { solarTiltWebMcpTools } from "@/lib/webmcp/solar-tilt-tool";
+import { calculateSolarTiltForAgent, solarTiltWebMcpTools } from "@/lib/webmcp/solar-tilt-tool";
 
 function installFakeModelContext() {
   const registered = new Map<string, WebMcpToolDefinition>();
@@ -126,5 +126,51 @@ describe("WebMCP tools (document.modelContext)", () => {
 
     registration!.controller.abort();
     expect(registered.size).toBe(0);
+  });
+
+  it("rejects non-numeric tilt tool input instead of coercing it to 0", () => {
+    // Non-object input returns an error rather than throwing
+    const nonObjects: unknown[] = [null, undefined, "40", 40, true, [], [40]];
+    for (const bad of nonObjects) {
+      expect(() => calculateSolarTiltForAgent(bad)).not.toThrow();
+      expect(calculateSolarTiltForAgent(bad)).toHaveProperty("error");
+    }
+
+    // latitude_deg: only finite numbers or non-empty decimal strings
+    const badLatitudes: unknown[] = ["", "   ", "\t\n", true, false, [], [40], {}, { valueOf: () => 40 }, "abc", "40deg", "0x10", "Infinity", Number.NaN, Number.NEGATIVE_INFINITY];
+    for (const latitude_deg of badLatitudes) {
+      const result = calculateSolarTiltForAgent({ latitude_deg });
+      expect(result, JSON.stringify(latitude_deg) ?? String(latitude_deg)).toHaveProperty("error");
+    }
+    expect(calculateSolarTiltForAgent({ latitude_deg: "40" })).toMatchObject({ latitude_deg: 40, optimal_fixed_tilt_deg: 33.5 });
+    expect(calculateSolarTiltForAgent({ latitude_deg: " -33.87 " })).toMatchObject({ latitude_deg: -33.87, hemisphere: "S" });
+    expect(calculateSolarTiltForAgent({ latitude_deg: 0 })).toMatchObject({ latitude_deg: 0, optimal_fixed_tilt_deg: 0 });
+    expect(calculateSolarTiltForAgent({ latitude_deg: "4e1" })).toMatchObject({ latitude_deg: 40 });
+
+    // Optional fields: empty strings, whitespace, booleans, arrays and objects are errors, never a 0° roof
+    const optionalKeys = ["roof_pitch_rise_per_12", "roof_pitch_deg", "azimuth_deg"] as const;
+    for (const key of optionalKeys) {
+      const badValues: unknown[] = ["", "   ", true, false, [], [6], {}, "six", Number.NaN];
+      for (const bad of badValues) {
+        const result = calculateSolarTiltForAgent({ latitude_deg: 40, [key]: bad });
+        expect(result, `${key}=${JSON.stringify(bad)}`).toHaveProperty("error");
+        expect(result).not.toHaveProperty("array");
+      }
+      // undefined and null mean "omitted", not zero
+      for (const omitted of [undefined, null]) {
+        const result = calculateSolarTiltForAgent({ latitude_deg: 40, [key]: omitted });
+        expect(result).not.toHaveProperty("error");
+        expect(result).not.toHaveProperty("array");
+      }
+    }
+
+    // Numeric strings are still accepted, and an explicit 0 is a real flat roof
+    expect(calculateSolarTiltForAgent({ latitude_deg: 40, roof_pitch_deg: "30", azimuth_deg: " 225 " })).toMatchObject({
+      array: { tilt_deg: 30, facing: "Southwest (225 deg)" },
+    });
+    expect(calculateSolarTiltForAgent({ latitude_deg: 40, roof_pitch_rise_per_12: "6" })).toMatchObject({
+      array: { tilt_deg: 26.6 },
+    });
+    expect(calculateSolarTiltForAgent({ latitude_deg: 40, roof_pitch_deg: 0 })).toMatchObject({ array: { tilt_deg: 0 } });
   });
 });

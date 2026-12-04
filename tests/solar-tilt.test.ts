@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { computeTiltDiagramGeometry } from "@/components/charts/TiltAngleDiagram";
 import { ALL_STATES, getStateBenchmark } from "@/lib/energy/benchmarks";
 import {
   applySolarTiltHandoffParams,
@@ -20,9 +21,11 @@ import {
   mirrorAzimuthDeg,
   noonSunElevationDeg,
   parseSolarTiltFromParams,
+  resolveTypedLatitudeDeg,
   ROOF_PITCH_TABLE,
   roofPitchToDegrees,
   serializeSolarTiltToParams,
+  SOLAR_TILT_URL_KEYS,
   solarDeclinationDeg,
   sunElevationDeg,
   type SolarTiltInput,
@@ -653,5 +656,121 @@ describe("Tilt studio state, shareable URLs & handoff parsing", () => {
       systemSizeKw: 0.5,
       electricityRateCentsKwh: current.electricityRateCentsKwh,
     });
+  });
+});
+
+describe("Review hardening: typed latitude, URL keys and diagram bounds", () => {
+  it("flips to the Southern Hemisphere when a negative latitude is typed", () => {
+    expect(resolveTypedLatitudeDeg(34.05, "-33.87")).toBe(-33.87);
+    expect(resolveTypedLatitudeDeg(-33.87, "-12")).toBe(-12);
+    // Unsigned entries keep whichever hemisphere is selected
+    expect(resolveTypedLatitudeDeg(34.05, "41.9")).toBe(41.9);
+    expect(resolveTypedLatitudeDeg(-33.87, "41.9")).toBe(-41.9);
+    expect(resolveTypedLatitudeDeg(34.05, " 12.5 ")).toBe(12.5);
+    // Blank or unfinished text leaves the latitude (and hemisphere) alone
+    for (const midEdit of ["", "   ", "-", ".", "abc"]) {
+      expect(resolveTypedLatitudeDeg(-33.87, midEdit), JSON.stringify(midEdit)).toBeNull();
+      expect(resolveTypedLatitudeDeg(34.05, midEdit), JSON.stringify(midEdit)).toBeNull();
+    }
+    // "0" on the way to "0.5" must not bounce a southern roof to 0° N
+    expect(resolveTypedLatitudeDeg(-33.87, "0")).toBeNull();
+    expect(resolveTypedLatitudeDeg(-33.87, "0.")).toBeNull();
+    expect(resolveTypedLatitudeDeg(-33.87, "-0")).toBeNull();
+    expect(resolveTypedLatitudeDeg(-33.87, "0.5")).toBe(-0.5);
+    expect(resolveTypedLatitudeDeg(34.05, "0")).toBe(0);
+
+    // End to end through the state reducer: the roof keeps its bearing relative to the equator
+    const northWest = { ...buildDefaultSolarTiltState(), azimuthDeg: 225 };
+    const typed = resolveTypedLatitudeDeg(northWest.latitudeDeg, "-37.81");
+    const south = applyTiltLatitude(northWest, typed!);
+    expect(south).toMatchObject({ cityId: null, latitudeDeg: -37.81, azimuthDeg: 315 });
+    expect(calculateSolarTilt(south)).toMatchObject({ hemisphere: "S", idealFacing: "North" });
+    // Out-of-range entries are still clamped by the reducer
+    expect(applyTiltLatitude(northWest, resolveTypedLatitudeDeg(34.05, "-88")!).latitudeDeg).toBe(-65);
+  });
+
+  it("lists every shareable URL key, including unit, so any share link hydrates", () => {
+    expect(SOLAR_TILT_URL_KEYS).toContain("unit");
+    const full = serializeSolarTiltToParams({
+      ...buildDefaultSolarTiltState("melbourne"),
+      lengthUnit: "ft",
+      rowTiltDeg: 20,
+    });
+    for (const key of full.keys()) {
+      expect(SOLAR_TILT_URL_KEYS as readonly string[], key).toContain(key);
+    }
+    expect(parseSolarTiltFromParams(new URLSearchParams("unit=ft")).lengthUnit).toBe("ft");
+  });
+
+  it("keeps every sun glyph and label inside the diagram viewBox for any tilt, including 90°", () => {
+    const cases: Array<{ summer: number; equinox: number; winter: number; poleward: boolean }> = [];
+    for (let lat = 0; lat <= 65; lat += 2.5) {
+      cases.push({
+        summer: 90 - Math.abs(lat - 23.45),
+        equinox: 90 - lat,
+        winter: 90 - lat - 23.45,
+        poleward: lat < 23.45,
+      });
+    }
+    // Direct renders outside the calculator: every sun overhead, on the horizon, or garbage
+    cases.push({ summer: 90, equinox: 90, winter: 90, poleward: false });
+    cases.push({ summer: 90, equinox: 90, winter: 90, poleward: true });
+    cases.push({ summer: 0, equinox: 0, winter: 0, poleward: true });
+    cases.push({ summer: 400, equinox: -50, winter: Number.NaN, poleward: false });
+
+    let checked = 0;
+    for (const compact of [true, false]) {
+      for (const sunCase of cases) {
+        for (const tilt of [0, 10, 25, 33.5, 45, 60, 75, 85, 90, 120, -20, Number.NaN]) {
+          const g = computeTiltDiagramGeometry(
+            {
+              panelTiltDeg: tilt,
+              summerNoonElevationDeg: sunCase.summer,
+              equinoxNoonElevationDeg: sunCase.equinox,
+              winterNoonElevationDeg: sunCase.winter,
+              summerSunPolewardOfZenith: sunCase.poleward,
+            },
+            compact,
+          );
+          const { width, height, smallFont, fontSize } = g.layout;
+          const halo = g.glyphRadius + 4;
+          const where = `compact=${compact} tilt=${tilt} ${JSON.stringify(sunCase)}`;
+          expect(g.tiltDeg, where).toBeGreaterThanOrEqual(0);
+          expect(g.tiltDeg, where).toBeLessThanOrEqual(90);
+          expect(g.sunRadius, where).toBeGreaterThan(g.layout.panelLength / 2);
+          expect(g.suns.map((sun) => sun.id)).toEqual(["summer", "equinox", "winter"]);
+          for (const sun of g.suns) {
+            for (const value of [sun.x, sun.y, sun.labelX, sun.labelY]) expect(Number.isFinite(value), where).toBe(true);
+            // glyph and halo
+            expect(sun.x - halo, where).toBeGreaterThanOrEqual(0);
+            expect(sun.x + halo, where).toBeLessThanOrEqual(width);
+            expect(sun.y - halo, where).toBeGreaterThanOrEqual(0);
+            expect(sun.y, where).toBeLessThanOrEqual(g.layout.groundY);
+            // two-line label box: caption above the baseline, value one line below it
+            expect(sun.labelX - g.labelHalfWidth, where).toBeGreaterThanOrEqual(0);
+            expect(sun.labelX + g.labelHalfWidth, where).toBeLessThanOrEqual(width);
+            expect(sun.labelY - smallFont, where).toBeGreaterThanOrEqual(0);
+            expect(sun.labelY + fontSize + 1, where).toBeLessThanOrEqual(height);
+            checked += 1;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(1500);
+
+    // Ordinary roofs are untouched by the clamp: suns sit at the full design radius
+    const regular = computeTiltDiagramGeometry(
+      { panelTiltDeg: 29, summerNoonElevationDeg: 79.4, equinoxNoonElevationDeg: 56, winterNoonElevationDeg: 32.5, summerSunPolewardOfZenith: false },
+      false,
+    );
+    expect(regular.sunRadius).toBe(regular.layout.sunRadius);
+    const summer = regular.suns[0];
+    expect(summer.labelX).toBeCloseTo(summer.x, 6);
+    // A vertical panel under an overhead sun pulls the suns in instead of clipping the label
+    const vertical = computeTiltDiagramGeometry(
+      { panelTiltDeg: 90, summerNoonElevationDeg: 90, equinoxNoonElevationDeg: 66.55, winterNoonElevationDeg: 43.1, summerSunPolewardOfZenith: false },
+      false,
+    );
+    expect(vertical.sunRadius).toBeLessThan(vertical.layout.sunRadius);
   });
 });

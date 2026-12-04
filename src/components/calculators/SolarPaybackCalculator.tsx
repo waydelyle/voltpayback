@@ -19,6 +19,7 @@ import {
   parseSolarInputFromParams,
   ROOF_FACTORS,
   serializeSolarInputToParams,
+  toStorableSolarInput,
   type FinancingMode,
   type RoofCondition,
   type SolarPaybackInput,
@@ -62,7 +63,8 @@ export function SolarPaybackCalculator() {
   }
 
   function persistSolarSnapshot(nextInput: SolarPaybackInput, nextResult = calculateSolarPayback(nextInput)) {
-    saveSolarJobSnapshot(nextInput, {
+    // A half-typed yield factor must not fail SolarInputSchema and silently stop vp_job_v1 persistence.
+    saveSolarJobSnapshot(toStorableSolarInput(nextInput, nextResult), {
       stateCode: nextResult.state.code,
       stateName: nextResult.state.name,
       recommendedSystemKw: nextResult.recommendedSystemKw,
@@ -142,7 +144,8 @@ export function SolarPaybackCalculator() {
           params.has("fin") ||
           params.has("kw") ||
           params.has("bat") ||
-          params.has("add")
+          params.has("add") ||
+          params.has("yf")
         ) {
           setInput(parseSolarInputFromParams(params));
           return;

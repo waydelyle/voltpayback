@@ -17,6 +17,7 @@ import {
   calculateSolarPayback,
   parseSolarInputFromParams,
   serializeSolarInputToParams,
+  toStorableSolarInput,
 } from "@/lib/energy/solar-payback";
 import {
   applySolarTiltHandoffParams,
@@ -571,5 +572,124 @@ describe("Tilt Angle studio <-> Solar Payback loop", () => {
     for (const text of [source, engine]) {
       expect(text).not.toMatch(/fetch\(|XMLHttpRequest|process\.env|api[_-]?key/i);
     }
+  });
+});
+
+describe("Review hardening: yield-factor persistence and blank handoff params", () => {
+  const summaryFor = (input: ReturnType<typeof buildDefaultSolarInput>) => {
+    const r = calculateSolarPayback(input);
+    return {
+      stateCode: r.state.code,
+      stateName: r.state.name,
+      recommendedSystemKw: r.recommendedSystemKw,
+      annualUsageKwh: r.annualUsageKwh,
+      wholeHomeDailyKwh: Math.max(8, Math.round(r.annualUsageKwh / 365)),
+      utilityRateCentsKwh: r.effectiveInputs.utilityRateCentsKwh,
+      netMeteringTier: r.state.netMeteringTier,
+      paybackYears: r.paybackYears,
+      netSavings25YrUsd: r.netSavings25YrUsd,
+    };
+  };
+
+  it("keeps saving vp_job_v1 while the roof-yield field holds an out-of-range or cleared value", () => {
+    installMemoryWindow();
+    const valid = { ...buildDefaultSolarInput("CO"), roofYieldFactorPct: 84.6 };
+    saveSolarJobSnapshot(toStorableSolarInput(valid, calculateSolarPayback(valid)), summaryFor(valid));
+    expect(readVpJob()?.solarInput).toMatchObject({ roofYieldFactorPct: 84.6, monthlyElectricBillUsd: 210 });
+
+    // The original failure: a raw out-of-range value fails SolarInputSchema and the write is dropped
+    const typing = { ...valid, roofYieldFactorPct: 8, monthlyElectricBillUsd: 320 };
+    saveSolarJobSnapshot(typing, summaryFor(typing));
+    expect(readVpJob()?.solarInput?.monthlyElectricBillUsd).toBe(210);
+
+    // Typing "8" on the way to "84": persisted at the clamped value the engine actually applied
+    const storable = toStorableSolarInput(typing, calculateSolarPayback(typing));
+    expect(storable.roofYieldFactorPct).toBe(40);
+    saveSolarJobSnapshot(storable, summaryFor(typing));
+    expect(readVpJob()?.solarInput).toMatchObject({ roofYieldFactorPct: 40, monthlyElectricBillUsd: 320 });
+    expect(readVpJob()?.solarSummary?.annualUsageKwh).toBe(calculateSolarPayback(typing).annualUsageKwh);
+
+    // Above range, and a cleared field (Number("") === 0)
+    for (const [raw, stored] of [[250, 100], [100.4, 100], [0, 40], [-12, 40], [39.99, 40]] as const) {
+      const input = { ...valid, roofYieldFactorPct: raw, monthlyElectricBillUsd: 400 + stored };
+      const result = calculateSolarPayback(input);
+      expect(result.effectiveInputs.roofYieldFactorPct).toBe(stored);
+      saveSolarJobSnapshot(toStorableSolarInput(input, result), summaryFor(input));
+      expect(readVpJob()?.solarInput, String(raw)).toMatchObject({
+        roofYieldFactorPct: stored,
+        monthlyElectricBillUsd: 400 + stored,
+      });
+    }
+
+    // Non-finite: the override is dropped and the roof preset applies again
+    for (const raw of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      const input = { ...valid, roofYieldFactorPct: raw, roofCondition: "east-west" as const };
+      const result = calculateSolarPayback(input);
+      const stored = toStorableSolarInput(input, result);
+      expect("roofYieldFactorPct" in stored).toBe(false);
+      saveSolarJobSnapshot(stored, summaryFor(input));
+      expect(readVpJob()?.solarInput?.roofYieldFactorPct).toBeUndefined();
+      expect(readVpJob()?.solarInput?.roofCondition).toBe("east-west");
+    }
+
+    // In-range values and inputs without an override pass through untouched
+    expect(toStorableSolarInput(valid, calculateSolarPayback(valid))).toBe(valid);
+    const precise = { ...valid, roofYieldFactorPct: 82.14 };
+    expect(toStorableSolarInput(precise, calculateSolarPayback(precise)).roofYieldFactorPct).toBe(82.14);
+    const plain = buildDefaultSolarInput("CO");
+    expect(toStorableSolarInput(plain, calculateSolarPayback(plain))).toBe(plain);
+  });
+
+  it("ignores empty and whitespace-only numeric handoff params instead of clamping 0 up to a minimum", () => {
+    // Solar Payback -> Tilt: #kw=&rate=
+    const tilt = { ...buildDefaultSolarTiltState(), systemSizeKw: 7.4, electricityRateCentsKwh: 31.2 };
+    for (const blank of ["kw=&rate=", "kw=%20&rate=%20%20", "kw=%09&rate=%0A", "kw=+&rate=+", "kw=abc&rate=NaN"]) {
+      const next = applySolarTiltHandoffParams(tilt, new URLSearchParams(`${blank}&from=solar`));
+      expect(next, blank).toMatchObject({ systemSizeKw: 7.4, electricityRateCentsKwh: 31.2 });
+    }
+    // An explicit number is still applied and clamped
+    expect(applySolarTiltHandoffParams(tilt, new URLSearchParams("kw=0&rate=0"))).toMatchObject({
+      systemSizeKw: 0.5,
+      electricityRateCentsKwh: 1,
+    });
+    expect(applySolarTiltHandoffParams(tilt, new URLSearchParams("kw=%209.6%20&rate=18"))).toMatchObject({
+      systemSizeKw: 9.6,
+      electricityRateCentsKwh: 18,
+    });
+
+    // Tilt -> Solar Payback: #yf=%20 and #kw=
+    const solar = buildDefaultSolarInput("NJ");
+    for (const blank of ["yf=", "yf=%20", "yf=%09%20", "yf=+", "kw=", "kw=%20", "kw=&yf=%20&from=tilt"]) {
+      const next = applySolarHandoffParams(solar, new URLSearchParams(blank));
+      expect(next.roofYieldFactorPct, blank).toBeUndefined();
+      expect(next.systemSizeKwOverride, blank).toBeUndefined();
+    }
+    const overridden = { ...solar, roofYieldFactorPct: 91.3, systemSizeKwOverride: 8.4 };
+    expect(applySolarHandoffParams(overridden, new URLSearchParams("yf=%20&kw="))).toMatchObject({
+      roofYieldFactorPct: 91.3,
+      systemSizeKwOverride: 8.4,
+    });
+    expect(applySolarHandoffParams(solar, new URLSearchParams("yf=%2088.5%20&kw=6.2"))).toMatchObject({
+      roofYieldFactorPct: 88.5,
+      systemSizeKwOverride: 6.2,
+    });
+
+    // Shareable ?query state follows the same rule
+    for (const blank of ["st=NJ&yf=", "st=NJ&yf=%20", "st=NJ&yf=%09", "st=NJ&kw=", "st=NJ&kw=%20"]) {
+      const parsed = parseSolarInputFromParams(new URLSearchParams(blank));
+      expect(parsed.roofYieldFactorPct, blank).toBeUndefined();
+      expect(parsed.systemSizeKwOverride, blank).toBeUndefined();
+    }
+    expect(parseSolarInputFromParams(new URLSearchParams("st=NJ&yf=0")).roofYieldFactorPct).toBe(40);
+    expect(parseSolarInputFromParams(new URLSearchParams("st=NJ&kw=0")).systemSizeKwOverride).toBe(2.4);
+  });
+
+  it("recognises yield-factor share links in the Solar Payback hydration guard", () => {
+    const source = readFileSync(
+      resolve(__dirname, "../src/components/calculators/SolarPaybackCalculator.tsx"),
+      "utf8",
+    );
+    expect(source).toContain('params.has("yf")');
+    expect(source).toContain("saveSolarJobSnapshot(toStorableSolarInput(nextInput, nextResult)");
   });
 });

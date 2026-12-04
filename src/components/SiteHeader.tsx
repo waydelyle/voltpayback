@@ -52,7 +52,7 @@ export function SiteHeader() {
         <Link
           href="/"
           aria-label="VoltPayback — Solar Payback Studio home"
-          className="inline-flex min-h-[44px] items-center gap-2.5 text-[#14181f]"
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-2.5 text-[#14181f]"
         >
           <BrandMark className="h-8 w-8" />
           <span className="leading-none">
@@ -71,7 +71,7 @@ export function SiteHeader() {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative inline-flex min-h-[44px] items-center px-2 text-[13px] font-medium tracking-[-0.005em] transition-colors after:absolute after:inset-x-2 after:-bottom-px xl:px-3 xl:text-[13.5px] xl:after:inset-x-3 after:h-[2px] after:origin-left after:transition-transform after:duration-200 ${
+                className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap px-2 text-[13px] font-medium tracking-[-0.005em] transition-colors after:absolute after:inset-x-2 after:-bottom-px xl:px-3 xl:text-[13.5px] xl:after:inset-x-3 after:h-[2px] after:origin-left after:transition-transform after:duration-200 ${
                   active
                     ? "text-[#14181f] after:scale-x-100 after:bg-[#d97706]"
                     : "text-[#47505e] after:scale-x-0 after:bg-[#14181f] hover:text-[#14181f] hover:after:scale-x-100"
