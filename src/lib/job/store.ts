@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { findStateByCodeOrName } from "@/lib/energy/benchmarks";
 import type { SolarPaybackInput } from "@/lib/energy/solar-payback";
+import { SOLAR_TILT_LIMITS, TILT_LATITUDE_MAX, TILT_LATITUDE_MIN, type SolarTiltState } from "@/lib/energy/solar-tilt";
 import type { SolarQuoteAuditResult } from "@/lib/quote-audit";
 import {
   VP_JOB_STORAGE_KEY,
@@ -9,6 +10,7 @@ import {
   type SavedAuditedQuote,
   type SavedBatterySnapshot,
   type SavedSolarSummary,
+  type SavedTiltSnapshot,
   type VoltPaybackJobState,
 } from "./types";
 
@@ -47,6 +49,7 @@ const SolarInputSchema = z.object({
   batteryNameplateKwh: z.number().finite().min(5).max(81).optional(),
   systemSizeKwOverride: z.number().finite().min(2.4).max(28.0).optional(),
   plannedLoadKwh: z.number().finite().min(0).max(30_000).optional(),
+  roofYieldFactorPct: z.number().finite().min(40).max(100).optional(),
 });
 
 const SavedSolarSummarySchema = z.object({
@@ -102,6 +105,31 @@ const SavedAuditedQuoteSchema = z.object({
   updatedAt: z.string().max(40),
 });
 
+const SavedTiltSnapshotSchema = z.object({
+  // Preset ids are resolved (and unknown ones ignored) by the Tilt Angle studio itself.
+  cityId: z.string().max(40).nullable(),
+  latitudeDeg: z.number().finite().min(TILT_LATITUDE_MIN).max(TILT_LATITUDE_MAX),
+  mount: z.enum(["roof", "ground"]),
+  roofPitchDeg: z.number().finite().min(SOLAR_TILT_LIMITS.roofPitchDeg.min).max(SOLAR_TILT_LIMITS.roofPitchDeg.max),
+  azimuthDeg: z.number().finite().min(0).max(360),
+  systemSizeKw: z.number().finite().min(SOLAR_TILT_LIMITS.systemSizeKw.min).max(SOLAR_TILT_LIMITS.systemSizeKw.max),
+  electricityRateCentsKwh: z
+    .number()
+    .finite()
+    .min(SOLAR_TILT_LIMITS.electricityRateCentsKwh.min)
+    .max(SOLAR_TILT_LIMITS.electricityRateCentsKwh.max),
+  peakSunHours: z.number().finite().min(SOLAR_TILT_LIMITS.peakSunHours.min).max(SOLAR_TILT_LIMITS.peakSunHours.max),
+  panelLengthM: z.number().finite().min(SOLAR_TILT_LIMITS.panelLengthM.min).max(SOLAR_TILT_LIMITS.panelLengthM.max),
+  lengthUnit: z.enum(["m", "ft"]),
+  rowTiltDeg: z
+    .number()
+    .finite()
+    .min(SOLAR_TILT_LIMITS.rowTiltDeg.min)
+    .max(SOLAR_TILT_LIMITS.rowTiltDeg.max)
+    .nullable(),
+  updatedAt: z.string().max(40),
+});
+
 const VoltPaybackJobSchema = z.object({
   version: z.literal(VP_JOB_VERSION),
   updatedAt: z.string().max(40),
@@ -110,6 +138,7 @@ const VoltPaybackJobSchema = z.object({
   solarSummary: SavedSolarSummarySchema.optional(),
   battery: SavedBatterySnapshotSchema.optional(),
   auditedQuote: SavedAuditedQuoteSchema.optional(),
+  tilt: SavedTiltSnapshotSchema.optional(),
 });
 
 function getStorage(): Storage | null {
@@ -268,4 +297,26 @@ export function saveAuditedQuoteSnapshot(
     updatedAt: ts,
     auditedQuote: record,
   }));
+}
+
+/** Saves Tilt Angle studio inputs. Deliberately leaves homeProfile alone: browsing cities is not moving house. */
+export function saveTiltJobSnapshot(tilt: SolarTiltState): VoltPaybackJobState | null {
+  const ts = nowIso();
+  const record: SavedTiltSnapshot = { ...tilt, updatedAt: ts };
+  return writeVpJob((prev) => ({
+    ...(prev ?? { version: VP_JOB_VERSION, updatedAt: ts }),
+    version: VP_JOB_VERSION,
+    updatedAt: ts,
+    tilt: record,
+  }));
+}
+
+/** Drops only the Tilt Angle studio snapshot, leaving any solar, battery, or quote-audit work intact. */
+export function clearTiltJobSnapshot(): VoltPaybackJobState | null {
+  return writeVpJob((prev) => {
+    if (!prev) return null;
+    const next = { ...prev };
+    delete next.tilt;
+    return next;
+  });
 }

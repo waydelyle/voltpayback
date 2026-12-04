@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
 import { PageMasthead } from "@/components/PageMasthead";
@@ -170,6 +171,47 @@ export default function MethodologyPage() {
         <section className="vp-card p-5 sm:p-7">
           <h2 className="flex items-baseline gap-3 border-b border-[#14181f] pb-3 font-display text-xl font-bold tracking-[-0.02em] text-[#14181f]">
             <span className="font-mono text-xs font-semibold text-[#b45309]">03</span>
+            <span>Solar Panel Tilt, Azimuth &amp; Row Spacing Geometry</span>
+          </h2>
+          <ul className="mt-4 space-y-3.5 text-sm leading-relaxed text-[#3e4652] sm:text-[15px] [&_strong]:font-semibold [&_strong]:text-[#14181f]">
+            <li>
+              <strong>Declination &amp; Noon Sun:</strong>{" "}
+              <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
+                δ = 23.45° × sin(360/365 × (284 + n))
+              </code>{" "}
+              and{" "}
+              <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
+                NoonElevation = 90° − |Latitude − δ|
+              </code>
+              , evaluated for all 365 days in either hemisphere.
+            </li>
+            <li>
+              <strong>Year-Round Fixed Tilt:</strong>{" "}
+              <code className="rounded border border-[#dfd9cc] bg-[#f7f5f0] box-decoration-clone px-1.5 py-0.5 font-mono text-[12.5px] text-[#14181f] [overflow-wrap:anywhere]">
+                Tilt = 0.76 × |Latitude| + 3.1°
+              </code>{" "}
+              between 25° and 50°, 0.87 × |Latitude| below 25°, and 0.40 × |Latitude| + 21.1° above
+              50°, facing true south in the Northern Hemisphere and true north in the Southern.
+            </li>
+            <li>
+              <strong>Capture, Seasonal Schedules &amp; Spacing:</strong> Roof-pitch and azimuth
+              percentages, 2- and 4-season angles, and switch dates come from a clear-sky model
+              (air-mass-attenuated beam, 20% isotropic diffuse, 20% ground reflectance) integrated
+              every 15 minutes of the year. Ground-mount row gaps use the winter-solstice sun. The{" "}
+              <Link
+                href="/solar-panel-tilt-angle-calculator"
+                className="font-semibold text-[#b45309] underline underline-offset-2 hover:text-[#92400e]"
+              >
+                Solar Panel Tilt Angle Calculator
+              </Link>{" "}
+              lists every constant and limit.
+            </li>
+          </ul>
+        </section>
+
+        <section className="vp-card p-5 sm:p-7">
+          <h2 className="flex items-baseline gap-3 border-b border-[#14181f] pb-3 font-display text-xl font-bold tracking-[-0.02em] text-[#14181f]">
+            <span className="font-mono text-xs font-semibold text-[#b45309]">04</span>
             <span>Authoritative Primary Federal &amp; Standards Sources</span>
           </h2>
           <div className="mt-4 space-y-3">

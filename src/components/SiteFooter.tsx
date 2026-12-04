@@ -4,6 +4,7 @@ import { BrandMark } from "./SiteHeader";
 
 const CALC_LINKS = [
   { href: "/", label: "50-State Solar Payback Calculator" },
+  { href: "/solar-panel-tilt-angle-calculator", label: "Solar Panel Tilt Angle Calculator" },
   { href: "/battery-backup-calculator", label: "Home Battery Backup Sizing" },
   { href: "/propane-price-calculator", label: "Weekly EIA Propane Price & Fill" },
   { href: "/ev-charger-cost-calculator", label: "Level 2 EV Charger Install Cost" },
@@ -71,8 +72,8 @@ export function SiteFooter() {
               <span className="font-display text-xl font-bold tracking-[-0.02em] text-white">VoltPayback</span>
             </div>
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-[#a8b0bc]">
-              Independent residential solar, battery storage, propane, EV charging, and heat-pump
-              payback modeling grounded in live U.S. EIA energy benchmarks and NREL PVWatts
+              Independent residential solar, panel tilt, battery storage, propane, EV charging, and
+              heat-pump payback modeling grounded in live U.S. EIA energy benchmarks and NREL PVWatts
               irradiance curves. Zero referral fees or lead-gen brokers.
             </p>
 

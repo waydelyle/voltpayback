@@ -7,6 +7,7 @@ import { useState } from "react";
 
 const NAV_LINKS = [
   { href: "/", label: "Solar Payback" },
+  { href: "/solar-panel-tilt-angle-calculator", label: "Tilt Angle" },
   { href: "/battery-backup-calculator", label: "Battery Backup" },
   { href: "/propane-price-calculator", label: "Propane Prices" },
   { href: "/ev-charger-cost-calculator", label: "EV Charger" },
@@ -70,7 +71,7 @@ export function SiteHeader() {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative inline-flex min-h-[44px] items-center px-3 text-[13.5px] font-medium tracking-[-0.005em] transition-colors after:absolute after:inset-x-3 after:-bottom-px after:h-[2px] after:origin-left after:transition-transform after:duration-200 ${
+                className={`relative inline-flex min-h-[44px] items-center px-2 text-[13px] font-medium tracking-[-0.005em] transition-colors after:absolute after:inset-x-2 after:-bottom-px xl:px-3 xl:text-[13.5px] xl:after:inset-x-3 after:h-[2px] after:origin-left after:transition-transform after:duration-200 ${
                   active
                     ? "text-[#14181f] after:scale-x-100 after:bg-[#d97706]"
                     : "text-[#47505e] after:scale-x-0 after:bg-[#14181f] hover:text-[#14181f] hover:after:scale-x-100"

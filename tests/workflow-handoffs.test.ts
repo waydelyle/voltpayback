@@ -19,7 +19,14 @@ import {
   serializeSolarInputToParams,
 } from "@/lib/energy/solar-payback";
 import {
+  applySolarTiltHandoffParams,
+  buildDefaultSolarTiltState,
+  calculateSolarTilt,
+  roofPitchToDegrees,
+} from "@/lib/energy/solar-tilt";
+import {
   clearHandoffHash,
+  clearTiltJobSnapshot,
   clearVpJob,
   handoffHref,
   parseVpJobJson,
@@ -29,6 +36,7 @@ import {
   saveBatteryJobSnapshot,
   saveHomeState,
   saveSolarJobSnapshot,
+  saveTiltJobSnapshot,
   VP_JOB_STORAGE_KEY,
 } from "@/lib/job";
 import { buildDeterministicSolarAudit } from "@/lib/quote-audit";
@@ -399,5 +407,169 @@ describe("Closed-loop Solar <-> Battery round-trip & cohesion guard", () => {
     expect(caDefault.touOffPeakCentsKwh).toBe(22);
     expect(caDefault.pairedSolarKw).toBe(7.5);
     expect(caDefault.wholeHomeDailyKwh).toBe(24);
+  });
+});
+
+describe("Tilt Angle studio <-> Solar Payback loop", () => {
+  it("carries system size and an exact tilt & azimuth yield factor into the payback model", () => {
+    const tilt = calculateSolarTilt({
+      ...buildDefaultSolarTiltState("denver-co"),
+      roofPitchDeg: roofPitchToDegrees(6),
+      azimuthDeg: 270,
+      systemSizeKw: 8.2,
+    });
+    expect(tilt.array.facing).toBe("West");
+    expect(tilt.handoff.systemSizeKw).toBe(8.2);
+    expect(tilt.handoff.yieldFactorPct).toBe(tilt.array.capturePct);
+    expect(tilt.handoff.yieldFactorPct).toBeGreaterThan(70);
+    expect(tilt.handoff.yieldFactorPct).toBeLessThan(90);
+
+    const href = handoffHref("/", { st: "CO", kw: tilt.handoff.systemSizeKw, yf: tilt.handoff.yieldFactorPct }, "tilt");
+    expect(href).toBe(`/#st=CO&kw=8.2&yf=${tilt.handoff.yieldFactorPct}&from=tilt`);
+
+    const before = buildDefaultSolarInput("CA");
+    const after = applySolarHandoffParams(before, new URLSearchParams(href.split("#")[1]));
+    expect(after.stateCode).toBe("CO");
+    expect(after.systemSizeKwOverride).toBe(8.2);
+    expect(after.roofYieldFactorPct).toBe(tilt.handoff.yieldFactorPct);
+    // Bill and financing choices are left alone
+    expect(after.monthlyElectricBillUsd).toBe(before.monthlyElectricBillUsd);
+    expect(after.financingMode).toBe(before.financingMode);
+    expect(after.roofCondition).toBe(before.roofCondition);
+
+    const optimal = calculateSolarPayback({ ...after, roofYieldFactorPct: undefined });
+    const oriented = calculateSolarPayback(after);
+    expect(optimal.effectiveInputs.roofYieldFactorPct).toBe(100);
+    expect(oriented.effectiveInputs.roofYieldFactorPct).toBe(tilt.handoff.yieldFactorPct);
+    expect(oriented.recommendedSystemKw).toBe(optimal.recommendedSystemKw);
+    expect(oriented.year1ProductionKwh / optimal.year1ProductionKwh).toBeCloseTo(tilt.handoff.yieldFactorPct / 100, 3);
+    expect(oriented.netSavings25YrUsd).toBeLessThan(optimal.netSavings25YrUsd);
+  });
+
+  it("round-trips, clamps, and persists the yield factor; presets still apply when it is absent", () => {
+    const input = { ...buildDefaultSolarInput("NJ"), roofYieldFactorPct: 82.14 };
+    const params = serializeSolarInputToParams(input);
+    expect(params.get("yf")).toBe("82.1");
+    expect(parseSolarInputFromParams(params).roofYieldFactorPct).toBe(82.1);
+    expect(serializeSolarInputToParams(buildDefaultSolarInput("NJ")).has("yf")).toBe(false);
+    expect(parseSolarInputFromParams(new URLSearchParams("st=NJ")).roofYieldFactorPct).toBeUndefined();
+
+    expect(parseSolarInputFromParams(new URLSearchParams("st=NJ&yf=5")).roofYieldFactorPct).toBe(40);
+    expect(parseSolarInputFromParams(new URLSearchParams("st=NJ&yf=900")).roofYieldFactorPct).toBe(100);
+    expect(parseSolarInputFromParams(new URLSearchParams("st=NJ&yf=abc")).roofYieldFactorPct).toBeUndefined();
+    expect(applySolarHandoffParams(input, new URLSearchParams("yf=")).roofYieldFactorPct).toBe(82.14);
+    expect(applySolarHandoffParams(input, new URLSearchParams("yf=1e9")).roofYieldFactorPct).toBe(100);
+
+    // Out-of-range values handed straight to the engine are clamped, not trusted
+    const clamped = calculateSolarPayback({ ...input, roofYieldFactorPct: 5 });
+    expect(clamped.effectiveInputs.roofYieldFactorPct).toBe(40);
+    // Without the override the roof preset multiplier is used exactly as before
+    const eastWest = calculateSolarPayback({ ...buildDefaultSolarInput("NJ"), roofCondition: "east-west" });
+    expect(eastWest.effectiveInputs.roofYieldFactorPct).toBe(86);
+
+    installMemoryWindow();
+    saveSolarJobSnapshot(input, {
+      stateCode: "NJ",
+      stateName: "New Jersey",
+      recommendedSystemKw: 7.4,
+      annualUsageKwh: 9000,
+      wholeHomeDailyKwh: 25,
+      utilityRateCentsKwh: 24.6,
+      netMeteringTier: "full-retail",
+      paybackYears: 7.2,
+      netSavings25YrUsd: 41_000,
+    });
+    expect(readVpJob()?.solarInput?.roofYieldFactorPct).toBe(82.14);
+  });
+
+  it("stores the tilt study under vp_job_v1 without disturbing the home profile or solar scenario", () => {
+    const { localStorage } = installMemoryWindow();
+    saveHomeState("NJ", "solar");
+    const solarInput = buildDefaultSolarInput("NJ");
+    saveSolarJobSnapshot(solarInput, {
+      stateCode: "NJ",
+      stateName: "New Jersey",
+      recommendedSystemKw: 7.4,
+      annualUsageKwh: 9000,
+      wholeHomeDailyKwh: 25,
+      utilityRateCentsKwh: 24.6,
+      netMeteringTier: "full-retail",
+      paybackYears: 7.2,
+      netSavings25YrUsd: 41_000,
+    });
+
+    // Browsing a Southern Hemisphere city is not moving house
+    const sydney = { ...buildDefaultSolarTiltState("sydney"), roofPitchDeg: 22.6, systemSizeKw: 6.6 };
+    saveTiltJobSnapshot(sydney);
+    let job = readVpJob();
+    expect(job?.tilt).toMatchObject({ cityId: "sydney", latitudeDeg: -33.87, azimuthDeg: 0, roofPitchDeg: 22.6 });
+    expect(typeof job?.tilt?.updatedAt).toBe("string");
+    expect(job?.homeProfile).toMatchObject({ stateCode: "NJ", updatedFrom: "solar" });
+    expect(job?.solarInput).toEqual(solarInput);
+    expect(JSON.parse(localStorage.getItem(VP_JOB_STORAGE_KEY)!).tilt.cityId).toBe("sydney");
+
+    // Out-of-range snapshots are rejected and the previous job is kept intact
+    saveTiltJobSnapshot({ ...sydney, latitudeDeg: 89 });
+    expect(readVpJob()?.tilt?.latitudeDeg).toBe(-33.87);
+    saveTiltJobSnapshot({ ...sydney, systemSizeKw: Number.NaN });
+    expect(readVpJob()?.tilt?.systemSizeKw).toBe(6.6);
+
+    clearTiltJobSnapshot();
+    job = readVpJob();
+    expect(job?.tilt).toBeUndefined();
+    expect(job?.solarInput).toEqual(solarInput);
+    expect(job?.homeProfile?.stateCode).toBe("NJ");
+
+    // Jobs saved before the tilt studio existed still parse
+    expect(parseVpJobJson(JSON.stringify({ version: 1, updatedAt: "2026-12-01T00:00:00.000Z" }))).not.toBeNull();
+    expect(
+      parseVpJobJson(
+        JSON.stringify({ version: 1, updatedAt: "x", tilt: { ...sydney, mount: "balcony", updatedAt: "x" } }),
+      ),
+    ).toBeNull();
+  });
+
+  it("opens the tilt studio from Solar Payback with the modeled array and returns the same roof", () => {
+    const solar = calculateSolarPayback(buildDefaultSolarInput("AZ"));
+    const href = handoffHref(
+      "/solar-panel-tilt-angle-calculator",
+      {
+        st: "AZ",
+        kw: solar.recommendedSystemKw,
+        rate: solar.effectiveInputs.utilityRateCentsKwh,
+      },
+      "solar",
+    );
+    expect(href.startsWith("/solar-panel-tilt-angle-calculator#st=AZ&kw=")).toBe(true);
+    const params = new URLSearchParams(href.split("#")[1]);
+    expect(params.get("from")).toBe("solar");
+
+    const tiltState = applySolarTiltHandoffParams(buildDefaultSolarTiltState(), params);
+    expect(tiltState).toMatchObject({
+      cityId: "phoenix-az",
+      latitudeDeg: 33.45,
+      systemSizeKw: solar.recommendedSystemKw,
+      electricityRateCentsKwh: solar.effectiveInputs.utilityRateCentsKwh,
+      peakSunHours: solar.state.peakSunHours,
+    });
+
+    // Same PSH and performance ratio on both sides: the tilt studio's optimum equals Solar Payback's production
+    const tilt = calculateSolarTilt({ ...tiltState, mount: "ground" });
+    expect(Math.abs(tilt.energy.optimalAnnualKwh - solar.year1ProductionKwh)).toBeLessThanOrEqual(2);
+  });
+
+  it("keeps the tilt page a first-class client of the shared job store and WebMCP hook", () => {
+    const source = readFileSync(
+      resolve(__dirname, "../src/components/calculators/SolarTiltCalculator.tsx"),
+      "utf8",
+    );
+    expect(source).toContain('from "@/lib/job"');
+    expect(source).toContain("handoffHref(");
+    expect(source).toContain("useWebMcpTools(solarTiltWebMcpTools)");
+    // Zero-backend: no network calls or API keys in the studio or its engine
+    const engine = readFileSync(resolve(__dirname, "../src/lib/energy/solar-tilt.ts"), "utf8");
+    for (const text of [source, engine]) {
+      expect(text).not.toMatch(/fetch\(|XMLHttpRequest|process\.env|api[_-]?key/i);
+    }
   });
 });

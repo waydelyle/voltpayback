@@ -1,5 +1,6 @@
 import type { BackupScope } from "@/lib/energy/battery-backup";
 import type { SolarPaybackInput } from "@/lib/energy/solar-payback";
+import type { SolarTiltState } from "@/lib/energy/solar-tilt";
 import type { QuoteVerdict } from "@/lib/quote-audit";
 
 export const VP_JOB_STORAGE_KEY = "vp_job_v1" as const;
@@ -66,6 +67,11 @@ export interface SavedAuditedQuote {
   updatedAt: string;
 }
 
+/** Tilt Angle studio inputs, so a Solar Payback round-trip returns to the same roof. */
+export interface SavedTiltSnapshot extends SolarTiltState {
+  updatedAt: string;
+}
+
 export interface VoltPaybackJobState {
   version: typeof VP_JOB_VERSION;
   updatedAt: string;
@@ -74,4 +80,5 @@ export interface VoltPaybackJobState {
   solarSummary?: SavedSolarSummary;
   battery?: SavedBatterySnapshot;
   auditedQuote?: SavedAuditedQuote;
+  tilt?: SavedTiltSnapshot;
 }

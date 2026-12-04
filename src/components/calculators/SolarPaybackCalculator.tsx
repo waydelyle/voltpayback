@@ -108,6 +108,15 @@ export function SolarPaybackCalculator() {
           message = `Added +${nextInput.plannedLoadKwh.toLocaleString("en-US")} kWh/yr EV charging load to your ${st.code} solar model.`;
         } else if (from === "heat-pump" && nextInput.plannedLoadKwh) {
           message = `Added +${nextInput.plannedLoadKwh.toLocaleString("en-US")} kWh/yr heat pump load to your ${st.code} solar model.`;
+        } else if (from === "tilt") {
+          const parts: string[] = [];
+          if (params.has("kw") && nextInput.systemSizeKwOverride !== undefined) {
+            parts.push(`${nextInput.systemSizeKwOverride} kW array`);
+          }
+          if (nextInput.roofYieldFactorPct !== undefined) {
+            parts.push(`${nextInput.roofYieldFactorPct}% tilt & azimuth yield factor`);
+          }
+          message = `Applied ${parts.join(" · ") || "roof geometry"} from the Tilt Angle studio.`;
         }
 
         setProvenance({
@@ -277,6 +286,16 @@ export function SolarPaybackCalculator() {
     "solar",
   );
 
+  const tiltHandoffHref = handoffHref(
+    "/solar-panel-tilt-angle-calculator",
+    {
+      st: input.stateCode,
+      kw: result.recommendedSystemKw,
+      rate: result.effectiveInputs.utilityRateCentsKwh,
+    },
+    "solar",
+  );
+
   const batteryDisplayKwh = input.batteryNameplateKwh ?? savedBattery?.recommendedNameplateKwh ?? 13.5;
   const isFullRetailNem = result.state.exportCreditRatio >= 0.99;
 
@@ -304,7 +323,13 @@ export function SolarPaybackCalculator() {
     { label: "Utility rate", value: `${eff.utilityRateCentsKwh}¢/kWh` },
     { label: "Rate inflation", value: `${eff.utilityInflationPct.toFixed(1)}%/yr` },
     { label: "Cash quote", value: `$${eff.cashPricePerWatt}/W DC` },
-    { label: "Roof factor", value: `${Math.round((ROOF_FACTORS[input.roofCondition]?.multiplier ?? 1) * 100)}%` },
+    {
+      label: "Roof factor",
+      value:
+        input.roofYieldFactorPct !== undefined
+          ? `${eff.roofYieldFactorPct}% (tilt studio)`
+          : `${eff.roofYieldFactorPct}%`,
+    },
     { label: "Peak sun hours", value: `${result.state.peakSunHours} PSH` },
     { label: "Financing", value: financingLabel },
     ...(input.financingMode === "solar-loan"
@@ -555,21 +580,58 @@ export function SolarPaybackCalculator() {
           </div>
 
           <div>
-            <label htmlFor="roof-cond" className="vp-label">
-              Roof Orientation &amp; Shading
-            </label>
-            <select
-              id="roof-cond"
-              value={input.roofCondition}
-              onChange={(e) => updateInput((p) => ({ ...p, roofCondition: e.target.value as RoofCondition }))}
-              className="mt-1.5 vp-field px-3 text-sm"
-            >
-              {Object.entries(ROOF_FACTORS).map(([key, item]) => (
-                <option key={key} value={key}>
-                  {item.label} ({Math.round(item.multiplier * 100)}%)
-                </option>
-              ))}
-            </select>
+            <div className="flex items-baseline justify-between gap-2">
+              <label htmlFor={input.roofYieldFactorPct !== undefined ? "roof-yield" : "roof-cond"} className="vp-label">
+                Roof Orientation &amp; Shading
+              </label>
+              <a
+                href={tiltHandoffHref}
+                onClick={() => persistSolarSnapshot(input, result)}
+                className="shrink-0 font-mono text-[11px] font-semibold text-[#0f766e] underline underline-offset-2 hover:text-[#115e59]"
+              >
+                Exact tilt &amp; azimuth →
+              </a>
+            </div>
+            {input.roofYieldFactorPct !== undefined ? (
+              <div className="mt-1.5 rounded-lg border border-[#f3d199] bg-[#fffbeb] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="vp-label text-[#78350f]">Tilt Studio Yield Factor (% of Optimal)</span>
+                  <button
+                    type="button"
+                    onClick={() => updateInput((p) => ({ ...p, roofYieldFactorPct: undefined }))}
+                    className="shrink-0 font-mono text-[11px] font-semibold text-[#92400e] underline underline-offset-2"
+                  >
+                    Use roof presets
+                  </button>
+                </div>
+                <input
+                  id="roof-yield"
+                  type="number"
+                  step={0.1}
+                  min={40}
+                  max={100}
+                  value={input.roofYieldFactorPct}
+                  onChange={(e) => updateInput((p) => ({ ...p, roofYieldFactorPct: Number(e.target.value) }))}
+                  className="mt-1.5 vp-field bg-white px-3 font-mono-num text-sm"
+                />
+                <p className="mt-1.5 text-[11px] leading-relaxed text-[#92400e]">
+                  Exact tilt and compass-direction capture from the Tilt Angle studio. Shading is not included.
+                </p>
+              </div>
+            ) : (
+              <select
+                id="roof-cond"
+                value={input.roofCondition}
+                onChange={(e) => updateInput((p) => ({ ...p, roofCondition: e.target.value as RoofCondition }))}
+                className="mt-1.5 vp-field px-3 text-sm"
+              >
+                {Object.entries(ROOF_FACTORS).map(([key, item]) => (
+                  <option key={key} value={key}>
+                    {item.label} ({Math.round(item.multiplier * 100)}%)
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {/* Financing & Dealer Fee Section */}

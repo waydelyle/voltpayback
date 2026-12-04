@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight, BatteryCharging, Flame, PlugZap, ThermometerSun } from "lucide-react";
+import { ArrowUpRight, BatteryCharging, Compass, Flame, PlugZap, ThermometerSun } from "lucide-react";
 import { SolarPaybackCalculator } from "@/components/calculators/SolarPaybackCalculator";
 import { FaqSection } from "@/components/FaqSection";
 import { JsonLd } from "@/components/JsonLd";
@@ -139,7 +139,33 @@ export default function HomePage() {
             <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
         </div>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Link
+          href="/solar-panel-tilt-angle-calculator"
+          className="vp-card group mt-5 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
+        >
+          <div className="flex min-w-0 items-start gap-4">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] text-[#b45309] transition-colors group-hover:border-[#14181f] group-hover:bg-[#14181f] group-hover:text-[#f59e0b]">
+              <Compass className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-[#0f766e]">
+                Studio 06 · Any Latitude, Both Hemispheres
+              </div>
+              <h3 className="mt-1.5 font-display text-[17px] font-bold leading-snug tracking-[-0.015em] text-[#14181f]">
+                Solar Panel Tilt Angle &amp; Orientation Calculator
+              </h3>
+              <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-[#47505e]">
+                Optimal tilt by latitude, 2- and 4-season adjustment dates, what your roof pitch and
+                compass direction cost in kWh, and ground-mount row spacing.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#efece4] pt-3 font-mono text-xs font-semibold text-[#14181f] transition-colors group-hover:text-[#b45309] sm:border-t-0 sm:pt-0">
+            <span>Open studio</span>
+            <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+          </div>
+        </Link>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {HUB_CARDS.map((card, idx) => {
             const Icon = card.icon;
             return (

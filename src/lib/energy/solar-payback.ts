@@ -18,6 +18,7 @@ export const SOLAR_ANALYSIS_YEARS = 25;
 export const DEFAULT_ANNUAL_DEGRADATION = 0.005;
 export const STANDARD_SELF_CONSUMPTION_NO_BATTERY = 0.42;
 export const DEFAULT_BATTERY_ADDON_USD = 13_500;
+export const ROOF_YIELD_FACTOR_PCT_RANGE = { min: 40, max: 100 } as const;
 
 export interface SolarPaybackInput {
   stateCode: string;
@@ -44,6 +45,11 @@ export interface SolarPaybackInput {
   systemSizeKwOverride?: number;
   /** Optional planned annual electrification load (kWh/yr) from EV charger or heat pump handoff. */
   plannedLoadKwh?: number;
+  /**
+   * Optional exact tilt & azimuth capture (% of an optimally oriented array) carried from the
+   * Tilt Angle studio. When set it replaces the roofCondition preset multiplier.
+   */
+  roofYieldFactorPct?: number;
 }
 
 export interface SolarYearPoint {
@@ -98,6 +104,8 @@ export interface SolarPaybackResult {
     tpoAnnualEscalatorPct: number;
     extraStateUtilityRebateUsd: number;
     batteryAddOnCostUsd: number;
+    /** Roof multiplier actually applied, as a percent (preset or Tilt Angle studio override). */
+    roofYieldFactorPct: number;
   };
   schedule: SolarYearPoint[];
 }
@@ -150,7 +158,11 @@ export function calculateSolarPayback(rawInput: SolarPaybackInput): SolarPayback
   const utilityRateUsd = utilityRateCents / 100;
   const inflationPct = clamp(rawInput.utilityInflationPct, 0, 12);
   const inflation = inflationPct / 100;
-  const roofMult = ROOF_FACTORS[rawInput.roofCondition]?.multiplier ?? 1.0;
+  const hasRoofYieldOverride =
+    rawInput.roofYieldFactorPct !== undefined && Number.isFinite(rawInput.roofYieldFactorPct);
+  const roofMult = hasRoofYieldOverride
+    ? clamp(rawInput.roofYieldFactorPct as number, ROOF_YIELD_FACTOR_PCT_RANGE.min, ROOF_YIELD_FACTOR_PCT_RANGE.max) / 100
+    : (ROOF_FACTORS[rawInput.roofCondition]?.multiplier ?? 1.0);
   const cashPpw = clamp(rawInput.cashPricePerWatt, 1.5, 8.0);
   const dealerFeePct = rawInput.financingMode === "solar-loan" ? clamp(rawInput.dealerFeePct, 0, 45) : 0;
   const loanAprPct = clamp(rawInput.loanAprPct, 0, 20);
@@ -390,6 +402,7 @@ export function calculateSolarPayback(rawInput: SolarPaybackInput): SolarPayback
       tpoAnnualEscalatorPct: tpoEscalatorPct,
       extraStateUtilityRebateUsd: Math.round(extraRebate),
       batteryAddOnCostUsd: requestedBatteryCost,
+      roofYieldFactorPct: roundTo(roofMult * 100, 1),
     },
     schedule,
   };
@@ -423,6 +436,9 @@ export function serializeSolarInputToParams(input: SolarPaybackInput): URLSearch
   if (input.plannedLoadKwh !== undefined && Number.isFinite(input.plannedLoadKwh) && input.plannedLoadKwh > 0) {
     p.set("add", String(Math.round(clamp(input.plannedLoadKwh, 0, 30_000))));
   }
+  if (input.roofYieldFactorPct !== undefined && Number.isFinite(input.roofYieldFactorPct)) {
+    p.set("yf", String(clampRoofYieldFactorPct(input.roofYieldFactorPct)));
+  }
   if (input.pairedWithBatterySelfConsumption) {
     p.set("bat", "1");
     const batCost = Math.round(input.batteryAddOnCostUsd ?? DEFAULT_BATTERY_ADDON_USD);
@@ -437,6 +453,10 @@ export function serializeSolarInputToParams(input: SolarPaybackInput): URLSearch
     p.set("itc25", "1");
   }
   return p;
+}
+
+function clampRoofYieldFactorPct(val: number): number {
+  return roundTo(clamp(val, ROOF_YIELD_FACTOR_PCT_RANGE.min, ROOF_YIELD_FACTOR_PCT_RANGE.max), 1);
 }
 
 export function parseSolarInputFromParams(params: URLSearchParams): SolarPaybackInput {
@@ -485,12 +505,15 @@ export function parseSolarInputFromParams(params: URLSearchParams): SolarPayback
     ...(params.has("add") && Number.isFinite(Number(params.get("add"))) && Number(params.get("add")) > 0
       ? { plannedLoadKwh: Math.round(clamp(Number(params.get("add")), 0, 30_000)) }
       : {}),
+    ...(params.get("yf") && Number.isFinite(Number(params.get("yf")))
+      ? { roofYieldFactorPct: clampRoofYieldFactorPct(Number(params.get("yf"))) }
+      : {}),
     includeLegacy25dCredit: params.get("itc25") === "1",
   };
 }
 
 /**
- * Merges partial cross-tool fragment handoff params (e.g., from Battery Backup, EV Charger, or Heat Pump)
+ * Merges partial cross-tool fragment handoff params (e.g., from Battery Backup, EV Charger, Heat Pump, or Tilt Angle)
  * onto an existing SolarPaybackInput without wiping the homeowner's bill or financing setup.
  */
 export function applySolarHandoffParams(
@@ -535,6 +558,12 @@ export function applySolarHandoffParams(
     const add = Number(params.get("add"));
     if (Number.isFinite(add) && add > 0) {
       next.plannedLoadKwh = Math.round(clamp(add, 0, 30_000));
+    }
+  }
+  if (params.get("yf")) {
+    const yf = Number(params.get("yf"));
+    if (Number.isFinite(yf)) {
+      next.roofYieldFactorPct = clampRoofYieldFactorPct(yf);
     }
   }
   return next;
