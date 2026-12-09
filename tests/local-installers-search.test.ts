@@ -3,7 +3,10 @@ import { POST as localInstallersPost } from "@/app/api/ai/local-installers/route
 import {
   BLOCKED_DIRECTORY_DOMAINS,
   buildTradeQuery,
+  cleanFallbackDescription,
   enforceGroundedInstallers,
+  filterDirectInstallerResults,
+  formatRatingLabel,
   mapCandidatesToFallback,
 } from "@/lib/local-installers";
 import {
@@ -729,5 +732,445 @@ describe("Local installer SearchApi google_maps + Firecrawl fallback", () => {
       hours: "Open 9 AM–5 PM",
       placeId: "ChIJ_tx_suncraft",
     });
+  });
+
+  it("clamps rating (0..5), truncates reviews (>=0), and formats 0/1/127 without (0 reviews)", async () => {
+    expect(formatRatingLabel(4.9, 127)).toBe("4.9★ (127 reviews)");
+    expect(formatRatingLabel(4.8, 1)).toBe("4.8★ (1 review)");
+    expect(formatRatingLabel(4.6, 0)).toBe("4.6★");
+    expect(formatRatingLabel(4.6, undefined)).toBe("4.6★");
+    expect(formatRatingLabel(7.2, -5)).toBe("5★");
+    expect(formatRatingLabel(-1.4, 3.9)).toBe("0★ (3 reviews)");
+    expect(formatRatingLabel(Number.NaN, 12)).toBeNull();
+
+    const filtered = filterDirectInstallerResults([
+      {
+        url: "https://clamp-high.example",
+        title: "Clamp High Solar",
+        rating: 8.5,
+        reviews: 127.9,
+      },
+      {
+        url: "https://clamp-zero.example",
+        title: "Clamp Zero Solar",
+        rating: -2,
+        reviews: -4.8,
+      },
+      {
+        url: "https://clamp-one.example",
+        title: "Clamp One Solar",
+        rating: 4.9,
+        reviews: 1.7,
+      },
+      {
+        url: "https://clamp-bad.example",
+        title: "Clamp Bad Numerics",
+        rating: Number.POSITIVE_INFINITY,
+        reviews: Number.NaN,
+      },
+    ]);
+
+    expect(filtered[0]).toMatchObject({ rating: 5, reviews: 127 });
+    expect(filtered[1]).toMatchObject({ rating: 0, reviews: 0 });
+    expect(filtered[2]).toMatchObject({ rating: 4.9, reviews: 1 });
+    expect("rating" in filtered[3]).toBe(false);
+    expect("reviews" in filtered[3]).toBe(false);
+
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        local_results: [
+          {
+            title: "Zero Reviews Solar",
+            website: "https://zeroreviews.example",
+            type: "Solar energy company",
+            rating: 4.6,
+            reviews: 0,
+            address: "100 Oak St, Austin, TX",
+          },
+          {
+            title: "One Review Solar",
+            website: "https://onereview.example",
+            type: "Solar energy company",
+            rating: 5,
+            reviews: 1,
+          },
+          {
+            title: "Many Reviews Solar",
+            website: "https://manyreviews.example",
+            type: "Solar energy company",
+            rating: 6.8,
+            reviews: 127.4,
+          },
+          {
+            title: "Negative Rating Solar",
+            website: "https://negrating.example",
+            type: "Solar energy company",
+            rating: -3,
+            reviews: -10,
+          },
+        ],
+      }),
+    );
+
+    const res = await searchLocalInstallers(
+      {
+        trade: "solar",
+        query: "solar Austin TX",
+        location: "Austin",
+        stateCode: "TX",
+        stateName: "Texas",
+      },
+      {
+        fetchImpl: fetchMock as unknown as typeof fetch,
+        env: { SEARCHAPI_API_KEY: "sa-key" },
+      },
+    );
+
+    expect(res.status).toBe("ok");
+    expect(res.candidates).toHaveLength(4);
+
+    expect(res.candidates[0]).toMatchObject({ rating: 4.6, reviews: 0 });
+    expect(res.candidates[0].description).toBe("Solar energy company · 4.6★ · 100 Oak St, Austin, TX");
+    expect(res.candidates[0].description).not.toContain("0 review");
+
+    expect(res.candidates[1]).toMatchObject({ rating: 5, reviews: 1 });
+    expect(res.candidates[1].description).toBe("Solar energy company · 5★ (1 review)");
+
+    expect(res.candidates[2]).toMatchObject({ rating: 5, reviews: 127 });
+    expect(res.candidates[2].description).toBe("Solar energy company · 5★ (127 reviews)");
+
+    expect(res.candidates[3]).toMatchObject({ rating: 0, reviews: 0 });
+    expect(res.candidates[3].description).toBe("Solar energy company · 0★");
+    expect(res.candidates[3].description).not.toContain("0 review");
+  });
+
+  it("keeps fallback card descriptions free of duplicate structured meta and phone numbers", () => {
+    const fallback = mapCandidatesToFallback(
+      [
+        {
+          url: "https://lonestar.example",
+          domain: "lonestar.example",
+          title: "Lonestar Direct Solar - Austin",
+          description:
+            "Solar energy company · 4.9★ (128 reviews) · 123 Congress Ave, Austin, TX 78701 · (512) 555-0142 · Open 8 AM–6 PM",
+          rating: 4.9,
+          reviews: 128,
+          phone: "(512) 555-0142",
+          address: "123 Congress Ave, Austin, TX 78701",
+          hours: "Open 8 AM–6 PM",
+          placeId: "ChIJ_lonestar",
+        },
+        {
+          url: "https://hillcountry.example",
+          domain: "hillcountry.example",
+          title: "Hill Country Sunworks",
+          description: "Solar energy contractor · 4.7★ · 450 Lamar Blvd, Austin, TX · Closes soon · 5 PM",
+          rating: 4.7,
+          address: "450 Lamar Blvd, Austin, TX",
+          hours: "Closes soon · 5 PM",
+        },
+        {
+          url: "https://nometaonly.example",
+          domain: "nometaonly.example",
+          title: "Meta Only Solar",
+          description: "4.8★ (1 review) · 900 Pine St, Austin, TX · (512) 555-0100 · Open 24 hours",
+          rating: 4.8,
+          reviews: 1,
+          phone: "(512) 555-0100",
+          address: "900 Pine St, Austin, TX",
+          hours: "Open 24 hours",
+        },
+        {
+          url: "https://firecrawlweb.example",
+          domain: "firecrawlweb.example",
+          title: "Firecrawl Direct Solar",
+          description: "Independent local solar EPC · (512) 555-0177",
+        },
+      ],
+      "Austin, TX",
+    );
+
+    expect(fallback[0].whyRelevant).toBe("Solar energy company");
+    expect(fallback[0].whyRelevant).not.toContain("4.9★");
+    expect(fallback[0].whyRelevant).not.toContain("128 reviews");
+    expect(fallback[0].whyRelevant).not.toContain("123 Congress Ave");
+    expect(fallback[0].whyRelevant).not.toContain("555-0142");
+    expect(fallback[0].whyRelevant).not.toContain("[phone omitted]");
+    expect(fallback[0].whyRelevant).not.toContain("Open 8 AM–6 PM");
+    expect(fallback[0]).toMatchObject({
+      rating: 4.9,
+      reviews: 128,
+      phone: "(512) 555-0142",
+      address: "123 Congress Ave, Austin, TX 78701",
+      hours: "Open 8 AM–6 PM",
+    });
+
+    expect(fallback[1].whyRelevant).toBe("Solar energy contractor");
+    expect(fallback[1].whyRelevant).not.toContain("Closes soon");
+    expect(fallback[1].whyRelevant).not.toContain("450 Lamar Blvd");
+
+    expect(fallback[2].whyRelevant).toBe("Direct local company website discovered via web search.");
+    expect(fallback[2].whyRelevant).not.toContain("900 Pine St");
+    expect(fallback[2].whyRelevant).not.toContain("[phone omitted]");
+
+    expect(fallback[3].whyRelevant).toBe("Independent local solar EPC");
+    expect(fallback[3].whyRelevant).not.toContain("555-0177");
+    expect(fallback[3].whyRelevant).not.toContain("[phone omitted]");
+
+    expect(
+      cleanFallbackDescription({
+        url: "https://grounded.example",
+        domain: "grounded.example",
+        title: "Grounded Solar",
+        description: "Solar installer · 5★ (10 reviews) · 10 Main St · (512) 555-0188 · Open 9–5",
+        rating: 5,
+        reviews: 10,
+        address: "10 Main St",
+        phone: "(512) 555-0188",
+        hours: "Open 9–5",
+      }),
+    ).toBe("Solar installer");
+
+    const groundedWithEmptyWhy = enforceGroundedInstallers(
+      [{ name: "Lonestar", url: "https://lonestar.example", locationNote: "Austin, TX", whyRelevant: "" }],
+      [
+        {
+          url: "https://lonestar.example",
+          domain: "lonestar.example",
+          title: "Lonestar",
+          description: "Solar energy company · 4.9★ (128 reviews) · 123 Congress Ave · (512) 555-0142",
+          rating: 4.9,
+          reviews: 128,
+          address: "123 Congress Ave",
+          phone: "(512) 555-0142",
+        },
+      ],
+    );
+    expect(groundedWithEmptyWhy[0].whyRelevant).toBe("Solar energy company");
+  });
+
+  it("skips Firecrawl fallback when remaining deadline < 1_000 ms, keeps body.timeout < timeoutMs, and enforces body-read timeout", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-09T12:00:00.000Z"));
+
+    // 1) Remaining deadline < 1_000 ms (timeoutMs=2_000 -> SearchApi gets 1_200 ms -> remaining 800 ms < 1_000 ms)
+    const calledUrls: string[] = [];
+    const skipFallbackFetch = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      calledUrls.push(url);
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+      });
+    });
+
+    const skipPromise = searchLocalInstallers(
+      {
+        trade: "solar",
+        query: "solar Austin TX",
+        location: "Austin",
+        stateCode: "TX",
+        stateName: "Texas",
+        timeoutMs: 2_000,
+      },
+      {
+        fetchImpl: skipFallbackFetch as unknown as typeof fetch,
+        env: { SEARCHAPI_API_KEY: "sa-key", FIRECRAWL_API_KEY: "fc-key" },
+      },
+    );
+
+    await vi.advanceTimersByTimeAsync(1_200);
+    const skipRes = await skipPromise;
+    expect(skipRes).toEqual({ candidates: [], status: "error" });
+    expect(calledUrls).toHaveLength(1);
+    expect(calledUrls[0]).toContain("searchapi.io");
+
+    // 2) body.timeout < timeoutMs across fallback (remaining 1_200 ms) and direct Firecrawl (1_000 ms & 1_200 ms)
+    resetInstallerSearchStateForTests();
+    const observedTimeouts: Array<{ totalRemainingMs: number; bodyTimeout: number }> = [];
+    const bodyTimeoutFetch = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith("https://www.searchapi.io/")) {
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+        });
+      }
+      const parsedBody = JSON.parse(String(init?.body)) as { timeout: number };
+      observedTimeouts.push({ totalRemainingMs: 1_200, bodyTimeout: parsedBody.timeout });
+      return Promise.resolve(
+        jsonResponse({
+          success: true,
+          data: [{ url: "https://budgetok.example", title: "Budget OK Solar" }],
+        }),
+      );
+    });
+
+    const fallbackWith1200Promise = searchLocalInstallers(
+      {
+        trade: "solar",
+        query: "solar Austin TX",
+        location: "Austin",
+        stateCode: "TX",
+        stateName: "Texas",
+        timeoutMs: 3_000,
+      },
+      {
+        fetchImpl: bodyTimeoutFetch as unknown as typeof fetch,
+        env: { SEARCHAPI_API_KEY: "sa-key", FIRECRAWL_API_KEY: "fc-key" },
+      },
+    );
+    await vi.advanceTimersByTimeAsync(1_800);
+    const fallbackWith1200Res = await fallbackWith1200Promise;
+    expect(fallbackWith1200Res.status).toBe("ok");
+    expect(observedTimeouts[0].bodyTimeout).toBeLessThan(1_200);
+    expect(observedTimeouts[0].bodyTimeout).toBeGreaterThan(0);
+
+    for (const directTimeout of [1_000, 1_200, 9_000]) {
+      resetInstallerSearchStateForTests();
+      let seenBodyTimeout = 0;
+      const directFetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+        seenBodyTimeout = (JSON.parse(String(init?.body)) as { timeout: number }).timeout;
+        return jsonResponse({
+          success: true,
+          data: [{ url: `https://direct-${directTimeout}.example`, title: "Direct Solar" }],
+        });
+      });
+      await searchLocalInstallers(
+        {
+          trade: "solar",
+          query: "solar Austin TX",
+          location: "Austin",
+          stateCode: "TX",
+          stateName: "Texas",
+          timeoutMs: directTimeout,
+        },
+        {
+          fetchImpl: directFetch as unknown as typeof fetch,
+          env: { FIRECRAWL_API_KEY: "fc-key" },
+        },
+      );
+      expect(seenBodyTimeout).toBeGreaterThan(0);
+      expect(seenBodyTimeout).toBeLessThan(directTimeout);
+    }
+
+    // 3) Body-read timeout: fetch resolves immediately, res.json() stalls -> timeout still fires and aborts signal
+    resetInstallerSearchStateForTests();
+    let searchApiSignal: AbortSignal | undefined;
+    const stalledSearchApiBodyFetch = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith("https://www.searchapi.io/")) {
+        searchApiSignal = init?.signal ?? undefined;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => new Promise<unknown>(() => {}),
+        } as unknown as Response);
+      }
+      return Promise.resolve(
+        jsonResponse({
+          success: true,
+          data: [{ url: "https://bodyreadfallback.example", title: "Body Read Fallback Solar" }],
+        }),
+      );
+    });
+
+    const saBodyStallPromise = searchLocalInstallers(
+      {
+        trade: "solar",
+        query: "solar Austin TX",
+        location: "Austin",
+        stateCode: "TX",
+        stateName: "Texas",
+        timeoutMs: 5_000,
+      },
+      {
+        fetchImpl: stalledSearchApiBodyFetch as unknown as typeof fetch,
+        env: { SEARCHAPI_API_KEY: "sa-key", FIRECRAWL_API_KEY: "fc-key" },
+      },
+    );
+
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(searchApiSignal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const saBodyStallRes = await saBodyStallPromise;
+    expect(searchApiSignal?.aborted).toBe(true);
+    expect(saBodyStallRes.status).toBe("ok");
+    expect(saBodyStallRes.candidates[0]?.domain).toBe("bodyreadfallback.example");
+
+    // 4) Firecrawl body-read stall + clearTimeout stays in outer finally AFTER await res.json()
+    resetInstallerSearchStateForTests();
+    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+    let firecrawlSignal: AbortSignal | undefined;
+    const stalledFirecrawlBodyFetch = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith("https://www.searchapi.io/")) {
+        return Promise.resolve(jsonResponse({ error: "SearchApi down" }, 503));
+      }
+      firecrawlSignal = init?.signal ?? undefined;
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => new Promise<unknown>(() => {}),
+      } as unknown as Response);
+    });
+
+    const fcBodyStallPromise = searchLocalInstallers(
+      {
+        trade: "solar",
+        query: "solar Austin TX",
+        location: "Austin",
+        stateCode: "TX",
+        stateName: "Texas",
+        timeoutMs: 4_000,
+      },
+      {
+        fetchImpl: stalledFirecrawlBodyFetch as unknown as typeof fetch,
+        env: { SEARCHAPI_API_KEY: "sa-key", FIRECRAWL_API_KEY: "fc-key" },
+      },
+    );
+
+    await vi.advanceTimersByTimeAsync(3_999);
+    expect(firecrawlSignal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const fcBodyStallRes = await fcBodyStallPromise;
+    expect(firecrawlSignal?.aborted).toBe(true);
+    expect(fcBodyStallRes).toEqual({ candidates: [], status: "error" });
+
+    // Confirm clearTimeout is NOT called when headers arrive before res.json() resolves
+    resetInstallerSearchStateForTests();
+    clearTimeoutSpy.mockClear();
+    let resolveJson!: (val: unknown) => void;
+    const delayedJsonFetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: () =>
+        new Promise<unknown>((resolve) => {
+          resolveJson = resolve;
+        }),
+    }) as unknown as Response);
+
+    const delayedPromise = searchLocalInstallers(
+      {
+        trade: "solar",
+        query: "solar Austin TX",
+        location: "Austin",
+        stateCode: "TX",
+        stateName: "Texas",
+        timeoutMs: 4_000,
+      },
+      {
+        fetchImpl: delayedJsonFetch as unknown as typeof fetch,
+        env: { FIRECRAWL_API_KEY: "fc-key" },
+      },
+    );
+
+    await vi.advanceTimersByTimeAsync(200);
+    expect(clearTimeoutSpy).not.toHaveBeenCalled();
+    resolveJson({
+      success: true,
+      data: [{ url: "https://delayedjson.example", title: "Delayed JSON Solar" }],
+    });
+    const delayedRes = await delayedPromise;
+    expect(delayedRes.status).toBe("ok");
+    expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
   });
 });

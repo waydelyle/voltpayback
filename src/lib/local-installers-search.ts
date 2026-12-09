@@ -2,6 +2,9 @@ import "server-only";
 import {
   BLOCKED_DIRECTORY_DOMAINS,
   filterDirectInstallerResults,
+  formatRatingLabel,
+  normalizeRating,
+  normalizeReviews,
   type InstallerCandidate,
   type InstallerTrade,
   type RawSearchItem,
@@ -16,6 +19,7 @@ const MAX_CACHE_ENTRIES = 500;
 const MAX_SEARCH_TIMEOUT_MS = 12_000;
 const DEFAULT_SEARCH_TIMEOUT_MS = 9_000;
 const MAX_SEARCHAPI_SHARED_TIMEOUT_MS = 6_000;
+const MIN_FIRECRAWL_FALLBACK_BUDGET_MS = 1_000;
 
 interface CacheEntry {
   candidates: InstallerCandidate[];
@@ -124,8 +128,8 @@ function extractWebItems(payload: unknown): RawSearchItem[] {
 
 function mapSearchApiItemToRaw(item: SearchApiLocalResult): RawSearchItem {
   const type = typeof item.type === "string" ? item.type.trim() : "";
-  const rating = typeof item.rating === "number" && Number.isFinite(item.rating) ? item.rating : undefined;
-  const reviews = typeof item.reviews === "number" && Number.isFinite(item.reviews) ? item.reviews : undefined;
+  const rating = normalizeRating(item.rating);
+  const reviews = normalizeReviews(item.reviews);
   const address = typeof item.address === "string" ? item.address.trim() : "";
   const phone = typeof item.phone === "string" ? item.phone.trim() : "";
   const hours =
@@ -133,12 +137,7 @@ function mapSearchApiItemToRaw(item: SearchApiLocalResult): RawSearchItem {
     (typeof item.open_state === "string" ? item.open_state.trim() : "");
   const placeId = typeof item.place_id === "string" ? item.place_id.trim() : "";
 
-  const ratingLabel =
-    rating != null
-      ? reviews != null
-        ? `${rating}★ (${reviews} ${reviews === 1 ? "review" : "reviews"})`
-        : `${rating}★`
-      : null;
+  const ratingLabel = formatRatingLabel(rating, reviews);
   const description = [
     type || null,
     ratingLabel,
@@ -274,10 +273,8 @@ async function searchViaFirecrawl(input: {
   fetchImpl: typeof fetch;
 }): Promise<ProviderResult> {
   const locationHint = [input.params.location, input.params.stateName, "United States"].filter(Boolean).join(",");
-  const firecrawlBodyTimeoutMs = Math.max(
-    500,
-    Math.min(input.timeoutMs, input.timeoutMs > 1_500 ? input.timeoutMs - 500 : input.timeoutMs),
-  );
+  const bufferMs = Math.min(500, Math.max(1, Math.ceil(input.timeoutMs * 0.25)));
+  const firecrawlBodyTimeoutMs = Math.max(1, input.timeoutMs - bufferMs);
 
   try {
     return await withAbortTimeout(input.timeoutMs, async (signal) => {
@@ -397,7 +394,7 @@ export async function searchLocalInstallers(
 
   if (firecrawlApiKey) {
     const remainingMs = deadline - Date.now();
-    if (remainingMs <= 0) {
+    if (searchApiKey ? remainingMs < MIN_FIRECRAWL_FALLBACK_BUDGET_MS : remainingMs <= 0) {
       return { candidates: [], status: "error" };
     }
 
