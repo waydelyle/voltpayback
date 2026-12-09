@@ -102,6 +102,9 @@ describe("Directory blocklist, verbatim URL grounding & deterministic quote audi
     expect(isBlockedDirectoryDomain("homeguide.com")).toBe(true);
     expect(isBlockedDirectoryDomain("solarquotes.com")).toBe(true);
     expect(isBlockedDirectoryDomain("nabcep.org")).toBe(true);
+    expect(isBlockedDirectoryDomain("g.page")).toBe(true);
+    expect(isBlockedDirectoryDomain("goo.gl")).toBe(true);
+    expect(isBlockedDirectoryDomain("maps.app.goo.gl")).toBe(true);
     expect(isBlockedDirectoryDomain("austinsolarpros.com")).toBe(false);
 
     const filtered = filterDirectInstallerResults([
