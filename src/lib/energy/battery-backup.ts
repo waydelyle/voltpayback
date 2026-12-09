@@ -65,6 +65,15 @@ export interface BatterySizingResult {
   touPaybackYears: number | null;
   activeLoads: BackupLoadItem[];
   touHourlyProfile: TouHourBar[];
+  effectiveInputs: {
+    autonomyDays: number;
+    pairedSolarKw: number;
+    wholeHomeDailyKwh: number;
+    touPeakCentsKwh: number;
+    touOffPeakCentsKwh: number;
+    installedCostPerKwhUsd: number;
+    utilityBatteryRebateUsd: number;
+  };
 }
 
 const STANDARD_UNIT_KWH = 13.5;
@@ -135,9 +144,13 @@ export function calculateBatterySizing(input: BatterySizingInput): BatterySizing
   const peakSurgeKw = roundTo(((largestSurgeItem?.surgeWatts ?? 0) + otherRunningW * 0.5) / 1000, 1);
 
   // Standard 13.5 kWh LFP battery blocks (~10.5 kW continuous / ~16.0 kW LRA surge per unit)
-  const unitsForEnergy = Math.max(1, Math.ceil(requiredNameplateKwh / STANDARD_UNIT_KWH));
-  const unitsForPower = Math.max(1, Math.ceil(continuousInverterKw / 10.5), Math.ceil(peakSurgeKw / 16.0));
-  const recommendedUnitCount = Math.max(unitsForEnergy, unitsForPower);
+  const recommendedUnitCount =
+    activeLoads.length === 0
+      ? 0
+      : Math.max(
+          Math.max(1, Math.ceil(requiredNameplateKwh / STANDARD_UNIT_KWH)),
+          Math.max(1, Math.ceil(continuousInverterKw / 10.5), Math.ceil(peakSurgeKw / 16.0)),
+        );
   const recommendedNameplateKwh = roundTo(recommendedUnitCount * STANDARD_UNIT_KWH, 1);
 
   const estimatedInstalledCostUsd = Math.round(recommendedNameplateKwh * costPerKwh);
@@ -196,6 +209,15 @@ export function calculateBatterySizing(input: BatterySizingInput): BatterySizing
     touPaybackYears,
     activeLoads,
     touHourlyProfile,
+    effectiveInputs: {
+      autonomyDays: roundTo(autonomyDays, 1),
+      pairedSolarKw: roundTo(solarKw, 1),
+      wholeHomeDailyKwh,
+      touPeakCentsKwh: Math.round(peakCents),
+      touOffPeakCentsKwh: Math.round(offPeakCents),
+      installedCostPerKwhUsd: Math.round(costPerKwh),
+      utilityBatteryRebateUsd: Math.round(rebate),
+    },
   };
 }
 
@@ -257,9 +279,8 @@ export function serializeBatteryInputToParams(state: BatteryUrlState): URLSearch
   const p = new URLSearchParams();
   p.set("st", state.stateCode);
   p.set("sc", state.scope === "whole-home" ? "w" : "c");
-  if (state.selectedLoadIds.length > 0) {
-    p.set("loads", state.selectedLoadIds.filter((id) => VALID_LOAD_IDS.has(id)).join(","));
-  }
+  const validLoads = state.selectedLoadIds.filter((id) => VALID_LOAD_IDS.has(id));
+  p.set("loads", validLoads.length > 0 ? validLoads.join(",") : "none");
   p.set("days", String(roundTo(clamp(state.autonomyDays, 0.5, 5), 1)));
   p.set("skw", String(roundTo(clamp(state.pairedSolarKw, 0, 25), 1)));
   p.set("dkwh", String(Math.round(clamp(state.wholeHomeDailyKwh, 5, 160))));
@@ -280,20 +301,22 @@ export function parseBatteryInputFromParams(
   const st = getStateBenchmark(rawSt || fallback?.stateCode || "CA");
   const base = fallback ? { ...fallback } : buildDefaultBatteryUrlState(st.code);
 
+  const rawRate = params.get("rate");
+  const parsedRate =
+    rawRate !== null && rawRate.trim() !== "" && Number.isFinite(Number(rawRate))
+      ? Number(rawRate)
+      : undefined;
+
   const stateChanged = Boolean(rawSt) && st.code !== base.stateCode;
   if (stateChanged) {
     base.stateCode = st.code;
-    const rateOverride = params.has("rate") ? Number(params.get("rate")) : undefined;
-    const derived = deriveStateTouRates(st.code, rateOverride);
+    const derived = deriveStateTouRates(st.code, parsedRate);
     base.touPeakCentsKwh = derived.peakCents;
     base.touOffPeakCentsKwh = derived.offPeakCents;
-  } else if (params.has("rate") && !params.has("peak") && !params.has("off")) {
-    const rateOverride = Number(params.get("rate"));
-    if (Number.isFinite(rateOverride) && rateOverride > 0) {
-      const derived = deriveStateTouRates(st.code, rateOverride);
-      base.touPeakCentsKwh = derived.peakCents;
-      base.touOffPeakCentsKwh = derived.offPeakCents;
-    }
+  } else if (parsedRate !== undefined && parsedRate > 0 && !params.has("peak") && !params.has("off")) {
+    const derived = deriveStateTouRates(st.code, parsedRate);
+    base.touPeakCentsKwh = derived.peakCents;
+    base.touOffPeakCentsKwh = derived.offPeakCents;
   }
 
   const num = (keys: string[], fb: number): number => {
@@ -320,14 +343,18 @@ export function parseBatteryInputFromParams(
     }
   }
 
-  const loadsRaw = params.get("loads");
-  if (loadsRaw) {
-    const valid = loadsRaw
-      .split(",")
-      .map((s) => s.trim())
-      .filter((id) => VALID_LOAD_IDS.has(id));
-    if (valid.length > 0) {
-      base.selectedLoadIds = Array.from(new Set(valid));
+  if (params.has("loads")) {
+    const loadsRaw = (params.get("loads") ?? "").trim();
+    if (loadsRaw === "" || loadsRaw.toLowerCase() === "none") {
+      base.selectedLoadIds = [];
+    } else {
+      const valid = loadsRaw
+        .split(",")
+        .map((s) => s.trim())
+        .filter((id) => VALID_LOAD_IDS.has(id));
+      if (valid.length > 0) {
+        base.selectedLoadIds = Array.from(new Set(valid));
+      }
     }
   }
 

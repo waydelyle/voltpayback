@@ -332,6 +332,8 @@ export function computeBankConfiguration(config: {
   bankVoltage: number;
   bankAh: number;
   bankWh: number;
+  seriesCount: number;
+  parallelCount: number;
   totalBatteries: number;
 } {
   const unitV = clamp(config.unitVoltage, 3, 60);
@@ -345,6 +347,8 @@ export function computeBankConfiguration(config: {
     bankVoltage,
     bankAh,
     bankWh,
+    seriesCount: series,
+    parallelCount: parallel,
     totalBatteries: series * parallel,
   };
 }
@@ -747,9 +751,22 @@ export function serializeBatteryRuntimeParams(input: BatteryRuntimeInput): URLSe
   p.set("idle", String(roundTo(clamp(input.inverterIdleWatts, 0, 100), 1)));
   if (input.activeDevices && input.activeDevices.length > 0) {
     const presetIds = new Set(DEVICE_LOAD_PRESETS.map((d) => d.id));
+    let customIndex = 1;
     const encoded = input.activeDevices
-      .filter((d) => presetIds.has(d.id))
-      .map((d) => `${d.id}:${Math.round(d.watts)}:${d.qty}:${d.powerType}:${Math.round(d.dutyCyclePct)}`)
+      .slice(0, 25)
+      .map((d) => {
+        const w = roundTo(clamp(d.watts, 1, 25_000), 1);
+        const q = Math.round(clamp(d.qty, 1, 50));
+        const pt: DevicePowerType = d.powerType === "ac" ? "ac" : "dc";
+        const duty = Math.round(clamp(d.dutyCyclePct, 1, 100));
+        if (presetIds.has(d.id)) {
+          return `${d.id}:${Math.round(w)}:${q}:${pt}:${duty}`;
+        }
+        const safeId = /^custom-[a-z0-9-]+$/i.test(d.id) ? d.id.slice(0, 24) : `custom-${customIndex}`;
+        customIndex += 1;
+        const safeLabel = (d.label || "").trim().slice(0, 60) || `Custom Load ${customIndex - 1}`;
+        return `${safeId}:${Math.round(w)}:${q}:${pt}:${duty}:${encodeURIComponent(safeLabel)}`;
+      })
       .join(",");
     if (encoded) p.set("devs", encoded);
   }
@@ -841,22 +858,59 @@ export function parseBatteryRuntimeParams(
   const devsRaw = params.get("devs");
   if (devsRaw) {
     const parsedDevs: ActiveLoadDevice[] = [];
-    for (const token of devsRaw.split(",")) {
-      const [id, wStr, qStr, ptStr, dutyStr] = token.split(":");
+    const seenIds = new Set<string>();
+    let customSeq = 1;
+    for (const token of devsRaw.split(",").slice(0, 25)) {
+      const [rawId, wStr, qStr, ptStr, dutyStr, labelEncoded] = token.split(":");
+      const id = (rawId ?? "").trim();
+      if (!id) continue;
       const preset = PRESET_MAP.get(id);
-      if (!preset) continue;
-      const watts = parseOptionalNumber(wStr ?? null) ?? preset.watts;
-      const qty = parseOptionalNumber(qStr ?? null) ?? 1;
-      const powerType: DevicePowerType = ptStr === "ac" ? "ac" : ptStr === "dc" ? "dc" : preset.powerType;
-      const dutyCyclePct = parseOptionalNumber(dutyStr ?? null) ?? preset.dutyCyclePct;
-      parsedDevs.push({
-        id: preset.id,
-        label: preset.label,
-        watts: roundTo(clamp(watts, 1, 25_000), 1),
-        qty: Math.round(clamp(qty, 1, 50)),
-        powerType,
-        dutyCyclePct: Math.round(clamp(dutyCyclePct, 1, 100)),
-      });
+      if (preset) {
+        if (seenIds.has(preset.id)) continue;
+        seenIds.add(preset.id);
+        const watts = parseOptionalNumber(wStr ?? null) ?? preset.watts;
+        const qty = parseOptionalNumber(qStr ?? null) ?? 1;
+        const powerType: DevicePowerType = ptStr === "ac" ? "ac" : ptStr === "dc" ? "dc" : preset.powerType;
+        const dutyCyclePct = parseOptionalNumber(dutyStr ?? null) ?? preset.dutyCyclePct;
+        parsedDevs.push({
+          id: preset.id,
+          label: preset.label,
+          watts: roundTo(clamp(watts, 1, 25_000), 1),
+          qty: Math.round(clamp(qty, 1, 50)),
+          powerType,
+          dutyCyclePct: Math.round(clamp(dutyCyclePct, 1, 100)),
+        });
+        continue;
+      }
+      if (id === "custom" || /^custom-[a-z0-9-]+$/i.test(id)) {
+        let customId = id === "custom" ? `custom-${customSeq}` : id.slice(0, 24);
+        while (seenIds.has(customId)) {
+          customSeq += 1;
+          customId = `custom-${customSeq}`;
+        }
+        seenIds.add(customId);
+        const watts = parseOptionalNumber(wStr ?? null) ?? 60;
+        const qty = parseOptionalNumber(qStr ?? null) ?? 1;
+        const powerType: DevicePowerType = ptStr === "ac" ? "ac" : "dc";
+        const dutyCyclePct = parseOptionalNumber(dutyStr ?? null) ?? 100;
+        let decodedLabel = "";
+        if (labelEncoded) {
+          try {
+            decodedLabel = decodeURIComponent(labelEncoded).trim().slice(0, 60);
+          } catch {
+            decodedLabel = labelEncoded.trim().slice(0, 60);
+          }
+        }
+        parsedDevs.push({
+          id: customId,
+          label: decodedLabel || `Custom Load ${customSeq}`,
+          watts: roundTo(clamp(watts, 1, 25_000), 1),
+          qty: Math.round(clamp(qty, 1, 50)),
+          powerType,
+          dutyCyclePct: Math.round(clamp(dutyCyclePct, 1, 100)),
+        });
+        customSeq += 1;
+      }
     }
     if (parsedDevs.length > 0) base.activeDevices = parsedDevs;
   }

@@ -125,6 +125,8 @@ export function HeatPumpCalculator() {
               <input
                 id="hp-elec"
                 type="number"
+                min={5}
+                max={80}
                 step={0.2}
                 value={elecCents}
                 onChange={(e) => setElecCents(Number(e.target.value))}
@@ -136,6 +138,8 @@ export function HeatPumpCalculator() {
               <input
                 id="hp-gas"
                 type="number"
+                min={0.5}
+                max={7.0}
                 step={0.05}
                 value={gasTherm}
                 onChange={(e) => setGasTherm(Number(e.target.value))}
@@ -147,6 +151,8 @@ export function HeatPumpCalculator() {
               <input
                 id="hp-prop"
                 type="number"
+                min={1.0}
+                max={9.0}
                 step={0.05}
                 value={propaneGal}
                 onChange={(e) => setPropaneGal(Number(e.target.value))}
@@ -268,14 +274,14 @@ export function HeatPumpCalculator() {
               <div className="vp-kpi-sub">${result.costPerMmbtuUsd.heatPump.toFixed(2)} / MMBtu</div>
             </div>
             <div className="vp-card p-4">
-              <div className="vp-kpi-label">Gas Furnace ({gasAfue}% AFUE)</div>
+              <div className="vp-kpi-label">Gas Furnace ({result.effectiveInputs.gasFurnaceAfuePct}% AFUE)</div>
               <div className="vp-kpi-value text-[#14181f]">
                 ${result.annualCostUsd.natGas.toLocaleString("en-US")}/yr
               </div>
               <div className="vp-kpi-sub">${result.costPerMmbtuUsd.natGas.toFixed(2)} / MMBtu</div>
             </div>
             <div className="vp-card p-4">
-              <div className="vp-kpi-label text-[#b45309]">Propane ({propaneAfue}% AFUE)</div>
+              <div className="vp-kpi-label text-[#b45309]">Propane ({result.effectiveInputs.propaneFurnaceAfuePct}% AFUE)</div>
               <div className="vp-kpi-value text-[#14181f]">
                 ${result.annualCostUsd.propane.toLocaleString("en-US")}/yr
               </div>
@@ -286,9 +292,9 @@ export function HeatPumpCalculator() {
           {/* Visual Bar Comparison */}
           <div className="vp-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-base font-bold text-[#14181f]">
+              <h2 className="font-display text-base font-bold text-[#14181f]">
                 Annual Heating Cost Comparison ({result.annualHeatingLoadMmbtu} MMBtu/yr Load)
-              </h3>
+              </h2>
               <span className="rounded-md bg-[#f7f5f0] px-2.5 py-1 font-mono text-xs font-semibold text-[#0f766e]">
                 Lowest OpEx: {result.lowestOperatingCostFuel.toUpperCase()}
               </span>
@@ -365,7 +371,7 @@ export function HeatPumpCalculator() {
         key={stateCode}
         trade="heat-pump"
         defaultStateCode={stateCode}
-        projectContext={`Cold-climate heat pump (HSPF2 ${hspf2}, ${result.annualHeatingLoadMmbtu} MMBtu/yr home load) in ${result.stateName}`}
+        projectContext={`Cold-climate heat pump (HSPF2 ${result.effectiveInputs.heatPumpHspf2}, ${result.annualHeatingLoadMmbtu} MMBtu/yr home load) in ${result.stateName}`}
       />
     </div>
   );

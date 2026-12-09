@@ -128,7 +128,7 @@ export function LocalInstallerFinder({
           <button
             type="submit"
             disabled={loading}
-            className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#d97706] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#b45309] disabled:opacity-60"
+            className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#b45309] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#92400e] disabled:opacity-60"
           >
             <Search className="h-4 w-4" />
             {loading ? "Searching..." : copy.button}

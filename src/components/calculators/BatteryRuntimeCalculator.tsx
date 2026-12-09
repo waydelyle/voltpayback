@@ -48,6 +48,7 @@ const EMPTY_DEVICES: ActiveLoadDevice[] = [];
 export function BatteryRuntimeCalculator() {
   const [state, setState] = useState<BatteryRuntimeInput>(() => buildDefaultBatteryRuntimeInput());
   const [customVoltageMode, setCustomVoltageMode] = useState(false);
+  const [customVoltageDraft, setCustomVoltageDraft] = useState("12");
   const [copied, setCopied] = useState(false);
   const [customCounter, setCustomCounter] = useState(1);
 
@@ -57,9 +58,17 @@ export function BatteryRuntimeCalculator() {
       if (params.size === 0) return;
       const parsed = parseBatteryRuntimeParams(params);
       setState(parsed);
+      setCustomVoltageDraft(String(parsed.systemVoltage));
       setCustomVoltageMode(
         !STANDARD_SYSTEM_VOLTAGES.includes(parsed.systemVoltage as (typeof STANDARD_SYSTEM_VOLTAGES)[number]),
       );
+      const maxCustomIdx = (parsed.activeDevices ?? []).reduce((max, dev) => {
+        const match = /^custom-(\d+)$/i.exec(dev.id);
+        return match ? Math.max(max, Number(match[1])) : max;
+      }, 0);
+      if (maxCustomIdx > 0) {
+        setCustomCounter(maxCustomIdx + 1);
+      }
     };
     const timer = window.setTimeout(syncFromUrl, 0);
     window.addEventListener("popstate", syncFromUrl);
@@ -94,6 +103,7 @@ export function BatteryRuntimeCalculator() {
 
   function selectVoltage(v: number) {
     setCustomVoltageMode(false);
+    setCustomVoltageDraft(String(v));
     setState((prev) => ({
       ...prev,
       systemVoltage: v,
@@ -102,13 +112,30 @@ export function BatteryRuntimeCalculator() {
     }));
   }
 
-  function handleCustomVoltageChange(v: number) {
-    const safeV = Number.isFinite(v) && v > 0 ? v : 12;
+  function handleCustomVoltageInput(raw: string) {
+    setCustomVoltageDraft(raw);
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
     setState((prev) => ({
       ...prev,
-      systemVoltage: safeV,
-      capacityWh: prev.capacityUnit === "ah" ? Math.round(prev.capacityAh * safeV) : prev.capacityWh,
-      capacityAh: prev.capacityUnit === "wh" ? Math.round((prev.capacityWh / safeV) * 10) / 10 : prev.capacityAh,
+      systemVoltage: parsed,
+      capacityWh: prev.capacityUnit === "ah" ? Math.round(prev.capacityAh * parsed) : prev.capacityWh,
+      capacityAh: prev.capacityUnit === "wh" ? Math.round((prev.capacityWh / parsed) * 10) / 10 : prev.capacityAh,
+    }));
+  }
+
+  function handleCustomVoltageBlur() {
+    const trimmed = customVoltageDraft.trim();
+    const parsed = trimmed ? Number(trimmed) : Number.NaN;
+    const clamped = Number.isFinite(parsed) && parsed > 0 ? Math.min(120, Math.max(3, parsed)) : result.effectiveVoltage;
+    setCustomVoltageDraft(String(clamped));
+    setState((prev) => ({
+      ...prev,
+      systemVoltage: clamped,
+      capacityWh: prev.capacityUnit === "ah" ? Math.round(prev.capacityAh * clamped) : prev.capacityWh,
+      capacityAh: prev.capacityUnit === "wh" ? Math.round((prev.capacityWh / clamped) * 10) / 10 : prev.capacityAh,
     }));
   }
 
@@ -263,8 +290,11 @@ export function BatteryRuntimeCalculator() {
   }
 
   function resetAll() {
-    setState(buildDefaultBatteryRuntimeInput());
+    const defaults = buildDefaultBatteryRuntimeInput();
+    setState(defaults);
+    setCustomVoltageDraft(String(defaults.systemVoltage));
     setCustomVoltageMode(false);
+    setCustomCounter(1);
     window.history.replaceState(null, "", "/battery-runtime-calculator");
   }
 
@@ -468,7 +498,7 @@ export function BatteryRuntimeCalculator() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#0f766e]/20 pt-2.5 font-mono text-[11.5px] text-[#14181f]">
                 <span>
                   <strong>
-                    {bankConfig.seriesCount}S × {bankConfig.parallelCount}P
+                    {bankPreview.seriesCount}S × {bankPreview.parallelCount}P
                   </strong>{" "}
                   ({bankPreview.totalBatteries}{" "}
                   {bankPreview.totalBatteries === 1 ? "battery" : "batteries"})
@@ -507,7 +537,10 @@ export function BatteryRuntimeCalculator() {
                   <button
                     type="button"
                     aria-pressed={customVoltageMode}
-                    onClick={() => setCustomVoltageMode(true)}
+                    onClick={() => {
+                      setCustomVoltageDraft(String(state.systemVoltage));
+                      setCustomVoltageMode(true);
+                    }}
                     className={`vp-choice rounded-lg border px-1 font-mono text-[11px] font-semibold ${
                       customVoltageMode
                         ? "border-[#14181f] bg-[#14181f] text-white"
@@ -529,8 +562,9 @@ export function BatteryRuntimeCalculator() {
                       min={3}
                       max={120}
                       step={0.1}
-                      value={state.systemVoltage}
-                      onChange={(e) => handleCustomVoltageChange(Number(e.target.value))}
+                      value={customVoltageDraft}
+                      onChange={(e) => handleCustomVoltageInput(e.target.value)}
+                      onBlur={handleCustomVoltageBlur}
                       className="mt-1 vp-field px-3 font-mono-num text-sm"
                     />
                   </div>
@@ -1184,6 +1218,7 @@ export function BatteryRuntimeCalculator() {
         {/* Cross-Link Callout to Whole-Home Battery Backup Studio */}
         <Link
           href="/battery-backup-calculator"
+          prefetch={false}
           className="vp-card group flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
         >
           <div className="flex items-start gap-3.5">

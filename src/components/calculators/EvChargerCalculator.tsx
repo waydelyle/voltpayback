@@ -182,8 +182,8 @@ export function EvChargerCalculator() {
             </div>
           </div>
 
-          <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 py-2 text-xs">
-            <span className="flex items-center gap-2 font-medium text-[#14181f]">
+          <div className="flex min-h-[44px] items-center justify-between gap-2 rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-3 py-2 text-xs">
+            <label className="flex min-h-[36px] flex-1 cursor-pointer items-center gap-2 font-medium text-[#14181f]">
               <input
                 type="checkbox"
                 checked={needsTrenching}
@@ -191,7 +191,7 @@ export function EvChargerCalculator() {
                 className="h-4 w-4 accent-[#d97706]"
               />
               Detached Garage Trenching / PVC Conduit
-            </span>
+            </label>
             {needsTrenching && (
               <input
                 aria-label="Trench length feet"
@@ -203,7 +203,7 @@ export function EvChargerCalculator() {
                 className="vp-field w-24 shrink-0 bg-white px-2.5 font-mono-num text-sm"
               />
             )}
-          </label>
+          </div>
 
           <div className="grid grid-cols-2 items-end gap-3 border-t border-[#efece4] pt-4">
             <div>
@@ -333,9 +333,9 @@ export function EvChargerCalculator() {
 
           {/* Itemized Estimate */}
           <div className="vp-card p-5">
-            <h3 className="font-display text-base font-bold text-[#14181f]">
+            <h2 className="font-display text-base font-bold text-[#14181f]">
               Itemized Level 2 Installation Cost Breakdown
-            </h3>
+            </h2>
             <dl className="mt-4 space-y-2.5 text-sm">
               {[
                 { label: "Level 2 EVSE Hardware", val: result.breakdown.hardwareUsd },

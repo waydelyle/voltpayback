@@ -126,6 +126,7 @@ export function PropanePriceCalculator() {
                 <button
                   key={sz}
                   type="button"
+                  aria-pressed={tankSize === sz}
                   onClick={() => setTankSize(sz)}
                   className={`vp-choice rounded-lg border px-1 font-mono-num text-xs font-bold ${
                     tankSize === sz
@@ -250,7 +251,7 @@ export function PropanePriceCalculator() {
                 ${Math.round(result.fillCostUsd).toLocaleString("en-US")}
               </div>
               <div className="vp-kpi-sub">
-                {result.gallonsNeeded} gal ({currentPct}% → 80%)
+                {result.gallonsNeeded} gal ({result.effectiveCurrentPct}% → {result.effectiveTargetPct}%)
               </div>
             </div>
             <div className="vp-card p-4">
@@ -293,16 +294,16 @@ export function PropanePriceCalculator() {
           {/* All PADD Regions Reference Table */}
           <div className="vp-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-sm font-bold text-[#14181f]">
+              <h2 className="font-display text-sm font-bold text-[#14181f]">
                 Live U.S. EIA Regional Propane Benchmarks ({FEED_METADATA.propane.reportDateLabel})
-              </h3>
+              </h2>
               <span className="font-mono text-[11px] text-[#0f766e]">91,500 BTU/gal HHV</span>
             </div>
             <div className="mt-3 overflow-x-auto">
               <table className="vp-table">
                 <thead>
                   <tr className="border-b border-[#dfd9cc] vp-kpi-label">
-                    <th className="py-2 pr-3">EIA PADD Region</th>
+                    <th scope="col" className="py-2 pr-3">EIA PADD Region</th>
                     <th scope="col" className="num py-2 pr-3">Latest $/Gal</th>
                     <th scope="col" className="num py-2 pr-3">WoW Delta</th>
                     <th scope="col" className="num py-2">500-Gal Fill<span className="hidden sm:inline"> (20→80%)</span></th>

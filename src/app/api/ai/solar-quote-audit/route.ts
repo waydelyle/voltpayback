@@ -177,7 +177,7 @@ export async function POST(request: Request) {
         buildDeterministicSolarAudit({
           quoteText,
           stateCode: state.code,
-          source: "deterministic-fallback",
+          source: "benchmark-fallback",
         }),
         { status: 200 },
       );
@@ -193,7 +193,7 @@ export async function POST(request: Request) {
       const fb = buildDeterministicSolarAudit({
         quoteText,
         stateCode: state.code,
-        source: "deterministic-fallback",
+        source: "benchmark-fallback",
         temporarilyUnavailable: true,
       });
       fb.redFlags.unshift("Live image quota reached for today; audited your pasted quote text deterministically.");
@@ -210,7 +210,7 @@ export async function POST(request: Request) {
       buildDeterministicSolarAudit({
         quoteText,
         stateCode: state.code,
-        source: "deterministic-fallback",
+        source: "benchmark-fallback",
         temporarilyUnavailable: true,
       }),
       { status: 200 },
@@ -282,7 +282,7 @@ export async function POST(request: Request) {
       aiRedFlags: ai.redFlags.map((r) => sanitizeUntrustedText(r, 260)),
       aiQuestions: ai.negotiationQuestions.map((q) => sanitizeUntrustedText(q, 260)),
       aiSummary: sanitizeUntrustedText(ai.summary, 460),
-      source: isImageScan ? "claude-vision" : "claude-text",
+      source: isImageScan ? "vision-audit" : "text-audit",
     });
 
     return NextResponse.json(audited, { status: 200 });
@@ -297,7 +297,7 @@ export async function POST(request: Request) {
         buildDeterministicSolarAudit({
           quoteText,
           stateCode: state.code,
-          source: "deterministic-fallback",
+          source: "benchmark-fallback",
           temporarilyUnavailable: unavailable,
         }),
         { status: 200 },

@@ -47,6 +47,7 @@ function FooterLinks({ title, links }: { title: string; links: Array<{ href: str
           <li key={link.href}>
             <Link
               href={link.href}
+              prefetch={false}
               className="group flex min-h-[44px] items-center gap-2 text-[#d2d7df] transition-colors hover:text-white"
             >
               <span

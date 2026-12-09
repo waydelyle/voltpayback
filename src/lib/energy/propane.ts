@@ -30,6 +30,7 @@ export interface PropaneCalcInput {
 
 export interface PropaneCalcResult {
   safeFillCapacityGallons: number;
+  effectiveCurrentPct: number;
   effectiveTargetPct: number;
   gallonsNeeded: number;
   fillCostUsd: number;
@@ -94,6 +95,7 @@ export function calculatePropaneMetrics(input: PropaneCalcInput): PropaneCalcRes
 
   return {
     safeFillCapacityGallons,
+    effectiveCurrentPct: roundTo(currentPct, 1),
     effectiveTargetPct,
     gallonsNeeded,
     fillCostUsd,

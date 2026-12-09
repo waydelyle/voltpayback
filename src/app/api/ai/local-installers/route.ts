@@ -22,6 +22,7 @@ import {
 
 export const maxDuration = 30;
 
+const MAX_RAW_BODY_BYTES = 16_384;
 const ROUTE_TIMEOUT_BUDGET_MS = 23_000;
 const claudeRankDailyCap = new DailyCap(400);
 
@@ -126,6 +127,11 @@ export async function POST(request: Request) {
     );
   }
 
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_RAW_BODY_BYTES) {
+    return NextResponse.json({ error: "Request payload too large (max 16 KB)." }, { status: 413 });
+  }
+
   const ip = getClientIp(request);
   const rl = checkRateLimit(`local-installers:${ip}`, 15, 10 * 60 * 1000);
   if (!rl.allowed) {
@@ -137,7 +143,11 @@ export async function POST(request: Request) {
 
   let parsed: z.infer<typeof RequestSchema>;
   try {
-    const body: unknown = await request.json();
+    const rawText = await request.text();
+    if (Buffer.byteLength(rawText, "utf8") > MAX_RAW_BODY_BYTES) {
+      return NextResponse.json({ error: "Request payload too large (max 16 KB)." }, { status: 413 });
+    }
+    const body: unknown = JSON.parse(rawText);
     parsed = RequestSchema.parse(body);
   } catch {
     return NextResponse.json({ error: "Provide a valid city/ZIP location and trade." }, { status: 400 });
@@ -187,7 +197,7 @@ export async function POST(request: Request) {
   };
 
   const fallback = (unavailable = false) =>
-    respond(mapCandidatesToFallback(candidates, locationLabel, 5), deterministicSummary, "firecrawl-fallback", unavailable);
+    respond(mapCandidatesToFallback(candidates, locationLabel, 5), deterministicSummary, "direct-search", unavailable);
 
   if (candidates.length === 0 || !process.env.CREDITS_ROUTER_API_KEY || !claudeRankDailyCap.tryConsume()) {
     return fallback(false);
@@ -234,10 +244,10 @@ export async function POST(request: Request) {
     }
     const ai = AiOutputSchema.parse(toolBlock.input);
     let grounded = enforceGroundedInstallers(ai.installers, candidates, 5);
-    let source: LocalInstallersResponse["source"] = "firecrawl+claude";
+    let source: LocalInstallersResponse["source"] = "ranked-search";
     if (grounded.length === 0) {
       grounded = mapCandidatesToFallback(candidates, locationLabel, 5);
-      source = "firecrawl-fallback";
+      source = "direct-search";
     }
     const summary = stripPhoneNumbers(sanitizeUntrustedText(ai.projectSummary, 300));
     return respond(grounded, summary.length >= 20 ? summary : deterministicSummary, source);

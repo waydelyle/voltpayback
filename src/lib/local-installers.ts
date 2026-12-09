@@ -32,7 +32,7 @@ export interface LocalInstallersResponse {
   vettingChecklist: string[];
   projectSummary: string;
   disclaimer: string;
-  source: "firecrawl+claude" | "firecrawl-fallback" | "checklist-only";
+  source: "ranked-search" | "direct-search" | "checklist-only";
   searchStatus: SearchStatus;
   temporarilyUnavailable?: boolean;
 }

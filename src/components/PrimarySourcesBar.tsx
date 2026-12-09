@@ -43,7 +43,7 @@ export function PrimarySourcesBar() {
                 {String(idx + 1).padStart(2, "0")}
               </span>
               <span className="flex-1">{s.label}</span>
-              <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#8f98a6] transition-colors group-hover:text-[#b45309]" />
+              <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#646e7d] transition-colors group-hover:text-[#b45309]" />
             </a>
           </li>
         ))}

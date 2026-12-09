@@ -52,9 +52,15 @@ export default function RootLayout({
       className={`${spaceGrotesk.variable} ${jakarta.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen flex flex-col bg-[#f7f5f0] text-[#14181f]">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#14181f] focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+        >
+          Skip to main content
+        </a>
         <TelemetryStrip />
         <SiteHeader />
-        <main className="flex-1">{children}</main>
+        <main id="main-content" className="flex-1">{children}</main>
         <SiteFooter />
         {/* The insights script only exists on Vercel; elsewhere it 404s and logs a console error. */}
         {process.env.VERCEL ? <Analytics /> : null}

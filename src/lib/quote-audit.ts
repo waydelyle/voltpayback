@@ -4,7 +4,7 @@ import { NREL_PERFORMANCE_RATIO } from "./energy/solar-payback";
 export type QuoteVerdict = "fair-benchmark" | "negotiate-carefully" | "high-markup-trap";
 
 export interface SolarQuoteAuditResult {
-  source: "claude-vision" | "claude-text" | "deterministic-fallback";
+  source: "vision-audit" | "text-audit" | "benchmark-fallback";
   stateCode: string;
   stateName: string;
   verdict: QuoteVerdict;
@@ -216,7 +216,7 @@ export function buildDeterministicSolarAudit(params: {
       : `Audited against ${state.name}'s $${state.benchmarkCashPricePerWatt.toFixed(2)}/W cash benchmark and ${state.electricityCentsKwh}¢/kWh EIA electricity rate. Include exact system kW DC and cash vs financed totals for a sharper $/W breakdown.`;
 
   return {
-    source: params.source ?? "deterministic-fallback",
+    source: params.source ?? "benchmark-fallback",
     stateCode: state.code,
     stateName: state.name,
     verdict,

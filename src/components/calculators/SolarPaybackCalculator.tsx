@@ -275,7 +275,8 @@ export function SolarPaybackCalculator() {
     }
   }
 
-  const stateTou = deriveStateTouRates(input.stateCode, input.utilityRateCentsKwh);
+  const eff = result.effectiveInputs;
+  const stateTou = deriveStateTouRates(input.stateCode, eff.utilityRateCentsKwh);
   const wholeHomeDailyKwh = Math.max(8, Math.round(result.annualUsageKwh / 365));
   const batteryHandoffHref = handoffHref(
     "/battery-backup-calculator",
@@ -294,12 +295,14 @@ export function SolarPaybackCalculator() {
     {
       st: input.stateCode,
       kw: result.recommendedSystemKw,
-      rate: result.effectiveInputs.utilityRateCentsKwh,
+      rate: eff.utilityRateCentsKwh,
     },
     "solar",
   );
 
-  const batteryDisplayKwh = input.batteryNameplateKwh ?? savedBattery?.recommendedNameplateKwh ?? 13.5;
+  const batteryDisplayKwh =
+    input.batteryNameplateKwh ??
+    (savedBattery?.recommendedNameplateKwh ? savedBattery.recommendedNameplateKwh : 13.5);
   const isFullRetailNem = result.state.exportCreditRatio >= 0.99;
 
   const financingLabel =
@@ -308,7 +311,6 @@ export function SolarPaybackCalculator() {
       : input.financingMode === "tpo-lease"
         ? "Lease / PPA (TPO)"
         : "Cash purchase";
-  const eff = result.effectiveInputs;
   const scenarioRows: Array<{ label: string; value: string }> = [
     {
       label: "Electric usage",
@@ -803,8 +805,8 @@ export function SolarPaybackCalculator() {
                 <span>
                   <strong className="text-[#14181f]">
                     {isFullRetailNem
-                      ? `Include ${batteryDisplayKwh} kWh Backup Battery (+$${(input.batteryAddOnCostUsd ?? DEFAULT_BATTERY_ADDON_USD).toLocaleString("en-US")})`
-                      : `Add ${batteryDisplayKwh} kWh Battery (+$${(input.batteryAddOnCostUsd ?? DEFAULT_BATTERY_ADDON_USD).toLocaleString("en-US")})`}
+                      ? `Include ${batteryDisplayKwh} kWh Backup Battery (+$${eff.batteryAddOnCostUsd.toLocaleString("en-US")})`
+                      : `Add ${batteryDisplayKwh} kWh Battery (+$${eff.batteryAddOnCostUsd.toLocaleString("en-US")})`}
                   </strong>
                   <span className="mt-0.5 block text-[#646e7d]">
                     {isFullRetailNem
@@ -878,7 +880,7 @@ export function SolarPaybackCalculator() {
                   </span>
                 </div>
                 <div className="mt-1 font-mono-num text-[11px] text-[#a8b0bc]">
-                  {input.utilityRateCentsKwh}¢/kWh · {result.state.peakSunHours} peak sun hrs
+                  {eff.utilityRateCentsKwh}¢/kWh · {result.state.peakSunHours} peak sun hrs
                 </div>
               </div>
             </div>
@@ -894,7 +896,7 @@ export function SolarPaybackCalculator() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#d97706] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#b45309] sm:flex-none"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#b45309] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#92400e] sm:flex-none"
               >
                 <Printer className="h-3.5 w-3.5" />
                 Print / PDF Audit

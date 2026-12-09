@@ -286,12 +286,12 @@ export function SolarTiltCalculator() {
             />
           )}
 
-          <div className="flex items-center justify-between gap-3 border-b border-[#14181f] pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#14181f] pb-3">
             <h2 className="flex items-center gap-2.5 font-display text-base font-bold tracking-[-0.01em] text-[#14181f]">
               <span className="font-mono text-[11px] font-semibold text-[#b45309]">01</span>
               Location
             </h2>
-            <span className="vp-eyebrow shrink-0 text-[10px] text-[#0f766e]">{TILT_CITIES.length} Cities · Any Latitude</span>
+            <span className="vp-eyebrow text-[10px] text-[#0f766e]">{TILT_CITIES.length} Cities · Any Latitude</span>
           </div>
 
           <div>
@@ -636,7 +636,8 @@ export function SolarTiltCalculator() {
                   id="tilt-panel-length"
                   type="number"
                   inputMode="decimal"
-                  min={0}
+                  min={Number((SOLAR_TILT_LIMITS.panelLengthM.min / unitFactor).toFixed(2))}
+                  max={Number((SOLAR_TILT_LIMITS.panelLengthM.max / unitFactor).toFixed(2))}
                   step={state.lengthUnit === "ft" ? 0.1 : 0.01}
                   value={Number((state.panelLengthM / unitFactor).toFixed(2))}
                   onChange={(e) => updateState((p) => ({ ...p, panelLengthM: Number(e.target.value) * unitFactor }))}
@@ -905,7 +906,7 @@ export function SolarTiltCalculator() {
       {/* Roof comparison & azimuth penalty */}
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         {/* Roof vs optimal */}
-        <div className="vp-card p-5">
+        <div className="min-w-0 vp-card p-5">
           <h3 className="font-display text-sm font-bold text-[#14181f]">
             {isRoof ? "Your Roof vs the Optimal Tilt" : "Your Array vs the Optimum"}
           </h3>
@@ -975,7 +976,7 @@ export function SolarTiltCalculator() {
         </div>
 
         {/* Azimuth table */}
-        <div className="vp-card p-4 sm:p-5">
+        <div className="min-w-0 vp-card p-4 sm:p-5">
           <div className="flex items-start gap-3">
             <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] text-[#b45309]">
               <Compass className="h-4.5 w-4.5" />

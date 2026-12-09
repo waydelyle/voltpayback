@@ -83,9 +83,9 @@ export function BatteryBackupCalculator() {
       stateCode: nextState.stateCode,
       scope: nextState.scope,
       selectedLoadIds: nextState.selectedLoadIds,
-      autonomyDays: nextState.autonomyDays,
-      pairedSolarKw: nextState.pairedSolarKw,
-      wholeHomeDailyKwh: nextState.wholeHomeDailyKwh,
+      autonomyDays: nextResult.effectiveInputs.autonomyDays,
+      pairedSolarKw: nextResult.effectiveInputs.pairedSolarKw,
+      wholeHomeDailyKwh: nextResult.effectiveInputs.wholeHomeDailyKwh,
       recommendedUnitCount: nextResult.recommendedUnitCount,
       recommendedNameplateKwh: nextResult.recommendedNameplateKwh,
       continuousInverterKw: nextResult.continuousInverterKw,
@@ -93,8 +93,8 @@ export function BatteryBackupCalculator() {
       estimatedInstalledCostUsd: nextResult.estimatedInstalledCostUsd,
       netInstalledCostUsd: nextResult.netInstalledCostUsd,
       touAnnualSavingsUsd: nextResult.touAnnualSavingsUsd,
-      touPeakCentsKwh: nextState.touPeakCentsKwh,
-      touOffPeakCentsKwh: nextState.touOffPeakCentsKwh,
+      touPeakCentsKwh: nextResult.effectiveInputs.touPeakCentsKwh,
+      touOffPeakCentsKwh: nextResult.effectiveInputs.touOffPeakCentsKwh,
       touPaybackYears: nextResult.touPaybackYears,
     });
   }
@@ -154,6 +154,7 @@ export function BatteryBackupCalculator() {
           params.has("dkwh") ||
           params.has("daily") ||
           params.has("sc") ||
+          params.has("loads") ||
           params.has("peak")
         ) {
           setState(parseBatteryInputFromParams(params));
@@ -167,9 +168,7 @@ export function BatteryBackupCalculator() {
         const restored: BatteryUrlState = {
           ...buildDefaultBatteryUrlState(st.code),
           scope: saved.scope,
-          selectedLoadIds: saved.selectedLoadIds.length
-            ? saved.selectedLoadIds
-            : DEFAULT_BACKUP_LOADS.filter((l) => l.defaultCritical).map((l) => l.id),
+          selectedLoadIds: saved.selectedLoadIds,
           autonomyDays: saved.autonomyDays,
           pairedSolarKw: saved.pairedSolarKw,
           wholeHomeDailyKwh: saved.wholeHomeDailyKwh,
@@ -295,15 +294,16 @@ export function BatteryBackupCalculator() {
     "battery",
   );
 
+  const eff = result.effectiveInputs;
   const printScenarioRows: Array<{ label: string; value: string }> = [
     { label: "Backup scope", value: state.scope === "whole-home" ? "Whole-Home Backup" : "Critical Loads Panel" },
-    { label: "Outage autonomy", value: `${state.autonomyDays} days` },
-    { label: "Paired solar array", value: `${state.pairedSolarKw} kW DC` },
+    { label: "Outage autonomy", value: `${eff.autonomyDays} days` },
+    { label: "Paired solar array", value: `${eff.pairedSolarKw} kW DC` },
     { label: "Whole-home daily load", value: `${result.wholeHomeDailyKwh} kWh/day` },
     { label: "Backed-up daily load", value: `${result.dailyEnergyKwh} kWh/day` },
-    { label: "TOU tariff modeled", value: `${state.touPeakCentsKwh}¢ peak / ${state.touOffPeakCentsKwh}¢ off-peak` },
-    { label: "Installed unit cost", value: `$${state.installedCostPerKwhUsd.toLocaleString("en-US")}/kWh` },
-    { label: "VPP / utility rebate", value: `$${state.utilityBatteryRebateUsd.toLocaleString("en-US")}` },
+    { label: "TOU tariff modeled", value: `${eff.touPeakCentsKwh}¢ peak / ${eff.touOffPeakCentsKwh}¢ off-peak` },
+    { label: "Installed unit cost", value: `$${eff.installedCostPerKwhUsd.toLocaleString("en-US")}/kWh` },
+    { label: "VPP / utility rebate", value: `$${eff.utilityBatteryRebateUsd.toLocaleString("en-US")}` },
     { label: "Chemistry basis", value: "LFP · 90% DoD · 90% RTE" },
   ];
 
@@ -379,6 +379,7 @@ export function BatteryBackupCalculator() {
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button
                 type="button"
+                aria-pressed={state.scope === "critical-loads"}
                 onClick={() => switchScope("critical-loads")}
                 className={`vp-choice rounded-lg border px-2 text-xs font-semibold ${
                   state.scope === "critical-loads"
@@ -390,6 +391,7 @@ export function BatteryBackupCalculator() {
               </button>
               <button
                 type="button"
+                aria-pressed={state.scope === "whole-home"}
                 onClick={() => switchScope("whole-home")}
                 className={`vp-choice rounded-lg border px-2 text-xs font-semibold ${
                   state.scope === "whole-home"
@@ -566,7 +568,7 @@ export function BatteryBackupCalculator() {
                   </span>
                 </div>
                 <div className="mt-1 font-mono-num text-[11px] text-[#a8b0bc]">
-                  {state.touPeakCentsKwh}¢ peak / {state.touOffPeakCentsKwh}¢ off-peak · {state.pairedSolarKw} kW solar
+                  {eff.touPeakCentsKwh}¢ peak / {eff.touOffPeakCentsKwh}¢ off-peak · {eff.pairedSolarKw} kW solar
                 </div>
               </div>
             </div>
@@ -582,7 +584,7 @@ export function BatteryBackupCalculator() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#d97706] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#b45309] sm:flex-none"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#b45309] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#92400e] sm:flex-none"
               >
                 <Printer className="h-3.5 w-3.5" />
                 Print / PDF Audit
@@ -622,9 +624,9 @@ export function BatteryBackupCalculator() {
           <TouLoadShiftChart profile={result.touHourlyProfile} />
 
           <div className="vp-card p-5 print-break-inside-avoid">
-            <h3 className="font-display text-sm font-bold text-[#14181f]">
+            <h2 className="font-display text-sm font-bold text-[#14181f]">
               Engineering Sizing Breakdown (90% LFP DoD · 90% Round-Trip Efficiency)
-            </h3>
+            </h2>
             <dl className="mt-3 grid gap-3 sm:grid-cols-2 text-xs">
               <div className="flex justify-between border-b border-[#efece4] pb-2">
                 <dt className="text-[#646e7d]">Required Usable Capacity</dt>
@@ -664,24 +666,36 @@ export function BatteryBackupCalculator() {
               Apply Sized Battery to 25-Year Solar Payback Model
             </div>
             <p className="mt-0.5 text-xs leading-relaxed text-[#47505e]">
-              Carries your {result.recommendedNameplateKwh} kWh bank (${result.netInstalledCostUsd.toLocaleString("en-US")}{" "}
-              net installed) back to Studio 01 for {activeState.name}.{" "}
-              {result.recommendedUnitCount > 1
-                ? "Solar Payback applies your full multi-unit hardware cost alongside its 78% self-consumption rate in net-billing states."
-                : "Updates gross cost, Year-13 reserve, and your unified Solar + Storage Print Audit Sheet."}
+              {result.recommendedUnitCount === 0 ? (
+                <>Select at least one backed-up circuit above to size a battery bank for {activeState.name}.</>
+              ) : (
+                <>
+                  Carries your {result.recommendedNameplateKwh} kWh bank (${result.netInstalledCostUsd.toLocaleString("en-US")}{" "}
+                  net installed) back to Studio 01 for {activeState.name}.{" "}
+                  {result.recommendedUnitCount > 1
+                    ? "Solar Payback applies your full multi-unit hardware cost alongside its 78% self-consumption rate in net-billing states."
+                    : "Updates gross cost, Year-13 reserve, and your unified Solar + Storage Print Audit Sheet."}
+                </>
+              )}
             </p>
           </div>
         </div>
-        <a
-          href={solarReturnHref}
-          onClick={() => persistBatterySnapshot(state, result)}
-          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#14181f] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#272f3d]"
-        >
-          <span>
-            Apply {result.recommendedNameplateKwh} kWh (+${result.netInstalledCostUsd.toLocaleString("en-US")}) to Solar Payback
+        {result.recommendedUnitCount > 0 ? (
+          <a
+            href={solarReturnHref}
+            onClick={() => persistBatterySnapshot(state, result)}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#14181f] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#272f3d]"
+          >
+            <span>
+              Apply {result.recommendedNameplateKwh} kWh (+${result.netInstalledCostUsd.toLocaleString("en-US")}) to Solar Payback
+            </span>
+            <ArrowRight className="h-3.5 w-3.5 text-[#f59e0b]" />
+          </a>
+        ) : (
+          <span className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] px-4 py-2.5 text-xs font-semibold text-[#646e7d]">
+            Select circuits to size battery
           </span>
-          <ArrowRight className="h-3.5 w-3.5 text-[#f59e0b]" />
-        </a>
+        )}
       </div>
 
       {/* Print-only Backed-Up Circuits Schedule & Optional Paired Solar Summary */}

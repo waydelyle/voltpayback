@@ -11,6 +11,12 @@ const SAMPLE_QUOTE =
 
 const MAX_UPLOAD_BYTES = 3_100_000;
 
+const SOURCE_LABELS: Record<SolarQuoteAuditResult["source"], string> = {
+  "vision-audit": "Image Audit",
+  "text-audit": "Quote Audit",
+  "benchmark-fallback": "Benchmark Audit",
+};
+
 export function SolarQuoteAuditWidget({
   defaultStateCode = "CA",
   onApplyAudit,
@@ -247,7 +253,7 @@ export function SolarQuoteAuditWidget({
               <h3 className="font-display text-lg font-bold text-[#14181f]">{result.verdictHeadline}</h3>
             </div>
             <span className="rounded-md bg-white px-2.5 py-1 font-mono text-[11px] uppercase text-[#47505e] border border-[#dfd9cc]">
-              {result.source}
+              {SOURCE_LABELS[result.source] ?? "Quote Audit"}
             </span>
           </div>
 
@@ -272,7 +278,7 @@ export function SolarQuoteAuditWidget({
                   setApplied(true);
                   window.setTimeout(() => setApplied(false), 3000);
                 }}
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#d97706] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#b45309]"
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#b45309] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#92400e]"
               >
                 {applied ? (
                   <>

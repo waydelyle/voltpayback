@@ -146,9 +146,9 @@ export function TouLoadShiftChart({ profile }: { profile: TouHourBar[] }) {
     <div className="vp-card p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <h3 className="font-display text-base font-bold tracking-[-0.01em] text-[#14181f]">
+          <h2 className="font-display text-base font-bold tracking-[-0.01em] text-[#14181f]">
             24-Hour TOU Peak-Shaving &amp; Recharge Profile
-          </h3>
+          </h2>
           <p className="mt-0.5 text-xs leading-relaxed text-[#646e7d]">
             Discharges during 4–9 PM utility peak window; recharges off-peak or via midday solar
           </p>

@@ -60,6 +60,11 @@ export interface HeatPumpComparisonResult {
   paybackYearsVsPropane: number | null;
   lowestOperatingCostFuel: "heat-pump" | "nat-gas" | "propane";
   annualCo2SavingsVsPropaneLbs: number;
+  effectiveInputs: {
+    heatPumpHspf2: number;
+    gasFurnaceAfuePct: number;
+    propaneFurnaceAfuePct: number;
+  };
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -159,5 +164,10 @@ export function calculateHeatPumpComparison(input: HeatPumpComparisonInput): Hea
     paybackYearsVsPropane,
     lowestOperatingCostFuel,
     annualCo2SavingsVsPropaneLbs,
+    effectiveInputs: {
+      heatPumpHspf2: roundTo(hspf2, 2),
+      gasFurnaceAfuePct: Math.round(gasAfue * 100),
+      propaneFurnaceAfuePct: Math.round(propaneAfue * 100),
+    },
   };
 }

@@ -147,6 +147,7 @@ export default function HomePage() {
           </h2>
           <Link
             href="/methodology"
+            prefetch={false}
             className="-mb-2 inline-flex min-h-[44px] shrink-0 items-center gap-1 font-mono text-xs font-medium text-[#b45309] underline-offset-4 hover:underline"
           >
             <span className="whitespace-nowrap">View formulas</span>
@@ -157,13 +158,13 @@ export default function HomePage() {
           {HUB_CARDS.map((card, idx) => {
             const Icon = card.icon;
             return (
-              <Link key={card.href} href={card.href} className="vp-card group flex flex-col justify-between p-5">
+              <Link key={card.href} href={card.href} prefetch={false} className="vp-card group flex flex-col justify-between p-5">
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#dfd9cc] bg-[#f7f5f0] text-[#b45309] transition-colors group-hover:border-[#14181f] group-hover:bg-[#14181f] group-hover:text-[#f59e0b]">
                       <Icon className="h-5 w-5" />
                     </div>
-                    <span className="font-mono text-[11px] font-medium tabular-nums text-[#8f98a6]">
+                    <span className="font-mono text-[11px] font-medium tabular-nums text-[#646e7d]">
                       {String(idx + 2).padStart(2, "0")}
                     </span>
                   </div>

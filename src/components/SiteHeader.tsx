@@ -52,6 +52,7 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link
           href="/"
+          prefetch={false}
           aria-label="VoltPayback — Solar Payback Studio home"
           className="inline-flex min-h-[44px] shrink-0 items-center gap-2.5 text-[#14181f]"
         >
@@ -71,6 +72,7 @@ export function SiteHeader() {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 aria-current={active ? "page" : undefined}
                 className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap px-1.5 text-[12.5px] font-medium tracking-[-0.005em] transition-colors after:absolute after:inset-x-1.5 after:-bottom-px xl:px-2.5 xl:text-[13px] xl:after:inset-x-2.5 after:h-[2px] after:origin-left after:transition-transform after:duration-200 ${
                   active
@@ -109,6 +111,7 @@ export function SiteHeader() {
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    prefetch={false}
                     onClick={() => setOpen(false)}
                     aria-current={active ? "page" : undefined}
                     className={`flex min-h-[48px] items-center gap-3 px-1 text-[15px] font-medium ${
@@ -116,7 +119,7 @@ export function SiteHeader() {
                     }`}
                   >
                     <span
-                      className={`font-mono text-[11px] tabular-nums ${active ? "text-[#b45309]" : "text-[#8f98a6]"}`}
+                      className={`font-mono text-[11px] tabular-nums ${active ? "text-[#b45309]" : "text-[#646e7d]"}`}
                     >
                       {String(idx + 1).padStart(2, "0")}
                     </span>

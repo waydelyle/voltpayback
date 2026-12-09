@@ -156,9 +156,9 @@ export function PropaneTrendChart({ region }: { region: PropaneRegionRecord }) {
     <div className="vp-card p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <h3 className="font-display text-base font-bold tracking-[-0.01em] text-[#14181f]">
+          <h2 className="font-display text-base font-bold tracking-[-0.01em] text-[#14181f]">
             {region.isEstimate ? `Regional Propane Baseline — ${region.label}` : `${region.weeklySeries.length}-Week EIA Retail Propane Trend — ${region.label}`}
-          </h3>
+          </h2>
           <p className="mt-0.5 text-xs leading-relaxed text-[#646e7d]">
             {region.isEstimate ? "Regional baseline estimate (EIA weekly SHOPP surveys PADD 1–4 only)" : "Official weekly survey ($/gallon, excluding taxes)"}
           </p>

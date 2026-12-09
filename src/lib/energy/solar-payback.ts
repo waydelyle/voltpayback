@@ -470,37 +470,106 @@ function readNumericParam(params: URLSearchParams, key: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function isInRange(val: number, min: number, max: number): boolean {
+  return Number.isFinite(val) && val >= min && val <= max;
+}
+
 /**
- * The input as it should be written to vp_job_v1. A half-typed Tilt-studio yield factor (below 40,
- * above 100, or a cleared field) is replaced by the clamped value the engine actually applied, and a
- * non-finite one is dropped, so it can never fail job-store validation and silently stop persistence.
+ * The input as it should be written to vp_job_v1. Any half-typed or out-of-range numeric field
+ * is replaced by the clamped value the engine actually applied, and non-finite optional overrides
+ * are dropped, so an in-progress edit can never fail job-store validation and freeze persistence.
+ * Inputs whose fields are all already in range pass through untouched.
  */
 export function toStorableSolarInput(
   input: SolarPaybackInput,
   result: Pick<SolarPaybackResult, "effectiveInputs">,
 ): SolarPaybackInput {
-  const raw = input.roofYieldFactorPct;
-  if (raw === undefined) return input;
-  if (!Number.isFinite(raw)) {
-    const withoutOverride = { ...input };
-    delete withoutOverride.roofYieldFactorPct;
-    return withoutOverride;
+  const eff = result.effectiveInputs;
+  let next: SolarPaybackInput | null = null;
+  const ensureCopy = (): SolarPaybackInput => {
+    if (!next) next = { ...input };
+    return next;
+  };
+
+  if (!isInRange(input.monthlyElectricBillUsd, 35, 2500)) {
+    ensureCopy().monthlyElectricBillUsd = eff.monthlyElectricBillUsd;
   }
-  const { min, max } = ROOF_YIELD_FACTOR_PCT_RANGE;
-  if (raw >= min && raw <= max) return input;
-  return { ...input, roofYieldFactorPct: clampRoofYieldFactorPct(result.effectiveInputs.roofYieldFactorPct) };
+  if (!isInRange(input.annualKwhOverride, 1500, 60_000)) {
+    ensureCopy().annualKwhOverride = eff.annualKwhOverride;
+  }
+  if (!isInRange(input.cashPricePerWatt, 1.5, 8.0)) {
+    ensureCopy().cashPricePerWatt = eff.cashPricePerWatt;
+  }
+  if (!isInRange(input.utilityRateCentsKwh, 5, 80)) {
+    ensureCopy().utilityRateCentsKwh = eff.utilityRateCentsKwh;
+  }
+  if (!isInRange(input.utilityInflationPct, 0, 12)) {
+    ensureCopy().utilityInflationPct = eff.utilityInflationPct;
+  }
+  if (!isInRange(input.loanAprPct, 0, 20)) {
+    ensureCopy().loanAprPct = eff.loanAprPct;
+  }
+  if (!isInRange(input.loanTermYears, 5, 25)) {
+    ensureCopy().loanTermYears = eff.loanTermYears;
+  }
+  if (!isInRange(input.dealerFeePct, 0, 45)) {
+    ensureCopy().dealerFeePct = clamp(input.dealerFeePct, 0, 45);
+  }
+  if (!isInRange(input.tpoInitialDiscountPct, 5, 35)) {
+    ensureCopy().tpoInitialDiscountPct = eff.tpoInitialDiscountPct;
+  }
+  if (!isInRange(input.tpoAnnualEscalatorPct, 0, 6)) {
+    ensureCopy().tpoAnnualEscalatorPct = eff.tpoAnnualEscalatorPct;
+  }
+  if (!isInRange(input.extraStateUtilityRebateUsd, 0, 40_000)) {
+    ensureCopy().extraStateUtilityRebateUsd = eff.extraStateUtilityRebateUsd;
+  }
+  if (input.batteryAddOnCostUsd !== undefined && !isInRange(input.batteryAddOnCostUsd, 0, 45_000)) {
+    ensureCopy().batteryAddOnCostUsd = Number.isFinite(input.batteryAddOnCostUsd)
+      ? Math.round(clamp(input.batteryAddOnCostUsd, 0, 45_000))
+      : eff.batteryAddOnCostUsd;
+  }
+  if (input.batteryNameplateKwh !== undefined && !isInRange(input.batteryNameplateKwh, 5, 81)) {
+    if (Number.isFinite(input.batteryNameplateKwh)) {
+      ensureCopy().batteryNameplateKwh = roundTo(clamp(input.batteryNameplateKwh, 5, 81), 1);
+    } else {
+      delete ensureCopy().batteryNameplateKwh;
+    }
+  }
+  if (input.systemSizeKwOverride !== undefined && !isInRange(input.systemSizeKwOverride, 2.4, 28.0)) {
+    if (Number.isFinite(input.systemSizeKwOverride)) {
+      ensureCopy().systemSizeKwOverride = roundTo(clamp(input.systemSizeKwOverride, 2.4, 28.0), 2);
+    } else {
+      delete ensureCopy().systemSizeKwOverride;
+    }
+  }
+  if (input.plannedLoadKwh !== undefined && !isInRange(input.plannedLoadKwh, 0, 30_000)) {
+    if (Number.isFinite(input.plannedLoadKwh)) {
+      ensureCopy().plannedLoadKwh = Math.round(clamp(input.plannedLoadKwh, 0, 30_000));
+    } else {
+      delete ensureCopy().plannedLoadKwh;
+    }
+  }
+  if (
+    input.roofYieldFactorPct !== undefined &&
+    !isInRange(input.roofYieldFactorPct, ROOF_YIELD_FACTOR_PCT_RANGE.min, ROOF_YIELD_FACTOR_PCT_RANGE.max)
+  ) {
+    if (Number.isFinite(input.roofYieldFactorPct)) {
+      ensureCopy().roofYieldFactorPct = clampRoofYieldFactorPct(eff.roofYieldFactorPct);
+    } else {
+      delete ensureCopy().roofYieldFactorPct;
+    }
+  }
+  return next ?? input;
 }
 
 export function parseSolarInputFromParams(params: URLSearchParams): SolarPaybackInput {
   const st = params.get("st") || "CA";
   const base = buildDefaultSolarInput(st);
-  const num = (key: string, fallback: number): number => {
-    const raw = params.get(key);
-    if (raw === null || raw === "") return fallback;
-    const n = Number(raw);
-    return Number.isFinite(n) ? n : fallback;
-  };
+  const num = (key: string, fallback: number): number => readNumericParam(params, key) ?? fallback;
   const kwParam = readNumericParam(params, "kw");
+  const batkwhParam = readNumericParam(params, "batkwh");
+  const addParam = readNumericParam(params, "add");
   const yfParam = readNumericParam(params, "yf");
   const roofRaw = params.get("roof");
   const finRaw = params.get("fin");
@@ -530,13 +599,9 @@ export function parseSolarInputFromParams(params: URLSearchParams): SolarPayback
       ? params.get("bat") === "1"
       : base.pairedWithBatterySelfConsumption,
     batteryAddOnCostUsd: Math.round(clamp(num("batc", DEFAULT_BATTERY_ADDON_USD), 0, 45_000)),
-    ...(params.has("batkwh") && Number.isFinite(Number(params.get("batkwh")))
-      ? { batteryNameplateKwh: roundTo(clamp(Number(params.get("batkwh")), 5, 81), 1) }
-      : {}),
+    ...(batkwhParam !== null ? { batteryNameplateKwh: roundTo(clamp(batkwhParam, 5, 81), 1) } : {}),
     ...(kwParam !== null ? { systemSizeKwOverride: roundTo(clamp(kwParam, 2.4, 28.0), 2) } : {}),
-    ...(params.has("add") && Number.isFinite(Number(params.get("add"))) && Number(params.get("add")) > 0
-      ? { plannedLoadKwh: Math.round(clamp(Number(params.get("add")), 0, 30_000)) }
-      : {}),
+    ...(addParam !== null && addParam > 0 ? { plannedLoadKwh: Math.round(clamp(addParam, 0, 30_000)) } : {}),
     ...(yfParam !== null ? { roofYieldFactorPct: clampRoofYieldFactorPct(yfParam) } : {}),
     includeLegacy25dCredit: params.get("itc25") === "1",
   };
@@ -570,23 +635,17 @@ export function applySolarHandoffParams(
   if (params.has("bat")) {
     next.pairedWithBatterySelfConsumption = params.get("bat") === "1";
   }
-  if (params.has("batc")) {
-    const batc = Number(params.get("batc"));
-    if (Number.isFinite(batc)) {
-      next.batteryAddOnCostUsd = Math.round(clamp(batc, 0, 45_000));
-    }
+  const batc = readNumericParam(params, "batc");
+  if (batc !== null) {
+    next.batteryAddOnCostUsd = Math.round(clamp(batc, 0, 45_000));
   }
-  if (params.has("batkwh")) {
-    const batkwh = Number(params.get("batkwh"));
-    if (Number.isFinite(batkwh)) {
-      next.batteryNameplateKwh = roundTo(clamp(batkwh, 5, 81), 1);
-    }
+  const batkwh = readNumericParam(params, "batkwh");
+  if (batkwh !== null) {
+    next.batteryNameplateKwh = roundTo(clamp(batkwh, 5, 81), 1);
   }
-  if (params.has("add")) {
-    const add = Number(params.get("add"));
-    if (Number.isFinite(add) && add > 0) {
-      next.plannedLoadKwh = Math.round(clamp(add, 0, 30_000));
-    }
+  const add = readNumericParam(params, "add");
+  if (add !== null && add > 0) {
+    next.plannedLoadKwh = Math.round(clamp(add, 0, 30_000));
   }
   const yf = readNumericParam(params, "yf");
   if (yf !== null) {
