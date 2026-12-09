@@ -5,6 +5,11 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    env: {
+      SEARCHAPI_API_KEY: "",
+      FIRECRAWL_API_KEY: "",
+      CREDITS_ROUTER_API_KEY: "",
+    },
   },
   resolve: {
     alias: {

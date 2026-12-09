@@ -7,6 +7,12 @@ export interface RawSearchItem {
   url?: string;
   title?: string;
   description?: string;
+  rating?: number;
+  reviews?: number;
+  phone?: string;
+  address?: string;
+  hours?: string;
+  placeId?: string;
 }
 
 export interface InstallerCandidate {
@@ -14,6 +20,12 @@ export interface InstallerCandidate {
   domain: string;
   title: string;
   description: string;
+  rating?: number;
+  reviews?: number;
+  phone?: string;
+  address?: string;
+  hours?: string;
+  placeId?: string;
 }
 
 export interface GroundedInstaller {
@@ -22,6 +34,12 @@ export interface GroundedInstaller {
   domain: string;
   locationNote: string;
   whyRelevant: string;
+  rating?: number;
+  reviews?: number;
+  phone?: string;
+  address?: string;
+  hours?: string;
+  placeId?: string;
 }
 
 export interface LocalInstallersResponse {
@@ -90,6 +108,8 @@ export const BLOCKED_DIRECTORY_DOMAINS: readonly string[] = [
   "architecturaldigest.com",
   "usnews.com",
   "google.com",
+  "g.page",
+  "goo.gl",
   "bing.com",
   "amazon.com",
   "homedepot.com",
@@ -130,6 +150,31 @@ export function isBlockedDirectoryDomain(domain: string): boolean {
 const LISTICLE_TITLE_REGEX =
   /\b(?:top\s*\d+|best\s*\d+|\d+\s*best|directory|find\s+contractors|compare\s+quotes|near\s+me\s*[-–|]\s*reviews)\b/i;
 
+function pickSanitizedMetadata(item: {
+  rating?: number;
+  reviews?: number;
+  phone?: string;
+  address?: string;
+  hours?: string;
+  placeId?: string;
+}): Partial<Pick<InstallerCandidate, "rating" | "reviews" | "phone" | "address" | "hours" | "placeId">> {
+  const rating = typeof item.rating === "number" && Number.isFinite(item.rating) ? item.rating : undefined;
+  const reviews = typeof item.reviews === "number" && Number.isFinite(item.reviews) ? item.reviews : undefined;
+  const phone = typeof item.phone === "string" ? sanitizeUntrustedText(item.phone, 40) || undefined : undefined;
+  const address = typeof item.address === "string" ? sanitizeUntrustedText(item.address, 200) || undefined : undefined;
+  const hours = typeof item.hours === "string" ? sanitizeUntrustedText(item.hours, 120) || undefined : undefined;
+  const placeId = typeof item.placeId === "string" ? sanitizeUntrustedText(item.placeId, 160) || undefined : undefined;
+
+  return {
+    ...(rating != null ? { rating } : {}),
+    ...(reviews != null ? { reviews } : {}),
+    ...(phone ? { phone } : {}),
+    ...(address ? { address } : {}),
+    ...(hours ? { hours } : {}),
+    ...(placeId ? { placeId } : {}),
+  };
+}
+
 export function filterDirectInstallerResults(
   items: RawSearchItem[],
   maxResults = 10,
@@ -149,14 +194,14 @@ export function filterDirectInstallerResults(
     if (LISTICLE_TITLE_REGEX.test(title)) continue;
 
     seenDomains.add(domain);
-    out.push({ url: rawUrl, domain, title, description });
+    out.push({ url: rawUrl, domain, title, description, ...pickSanitizedMetadata(item) });
     if (out.length >= maxResults) break;
   }
   return out;
 }
 
 /**
- * Verbatim URL allow-list enforcement: Claude may ONLY select URLs verbatim from Firecrawl candidates.
+ * Verbatim URL allow-list enforcement: Claude may ONLY select URLs verbatim from verified search candidates.
  */
 export function enforceGroundedInstallers(
   aiItems: Array<{ name: string; url: string; locationNote: string; whyRelevant: string }>,
@@ -177,6 +222,7 @@ export function enforceGroundedInstallers(
       domain: candidate.domain,
       locationNote: stripPhoneNumbers(sanitizeUntrustedText(item.locationNote || "", 80)),
       whyRelevant: stripPhoneNumbers(sanitizeUntrustedText(item.whyRelevant || candidate.description, 200)),
+      ...pickSanitizedMetadata(candidate),
     });
     if (grounded.length >= maxResults) break;
   }
@@ -194,6 +240,7 @@ export function mapCandidatesToFallback(
     domain: c.domain,
     locationNote: locationLabel,
     whyRelevant: stripPhoneNumbers(c.description || "Direct local company website discovered via web search."),
+    ...pickSanitizedMetadata(c),
   }));
 }
 
