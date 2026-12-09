@@ -150,6 +150,87 @@ export function isBlockedDirectoryDomain(domain: string): boolean {
 const LISTICLE_TITLE_REGEX =
   /\b(?:top\s*\d+|best\s*\d+|\d+\s*best|directory|find\s+contractors|compare\s+quotes|near\s+me\s*[-–|]\s*reviews)\b/i;
 
+export function normalizeRating(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  const clamped = Math.min(5, Math.max(0, value));
+  return clamped === 0 ? 0 : clamped;
+}
+
+export function normalizeReviews(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  const truncated = Math.trunc(value);
+  return truncated > 0 ? truncated : 0;
+}
+
+export function formatRatingLabel(rating?: number, reviews?: number): string | null {
+  const safeRating = normalizeRating(rating);
+  if (safeRating == null) return null;
+  const safeReviews = normalizeReviews(reviews);
+  if (safeReviews != null && safeReviews > 0) {
+    return `${safeRating}★ (${safeReviews} ${safeReviews === 1 ? "review" : "reviews"})`;
+  }
+  return `${safeRating}★`;
+}
+
+const DEFAULT_FALLBACK_DESCRIPTION = "Direct local company website discovered via web search.";
+const STRUCTURED_RATING_TOKEN_REGEX = /^\d+(?:\.\d+)?★(?:\s*\(\d+\s+reviews?\))?$/;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function removeExactMetadataSegment(text: string, value?: string): string {
+  const clean = value?.trim();
+  if (!clean || !text) return text;
+  return text.replace(
+    new RegExp(`(?:^|\\s*·\\s*)${escapeRegExp(clean)}(?=\\s*·\\s*|$)`, "g"),
+    " · ",
+  );
+}
+
+/** Strips duplicate structured metadata and phone tokens from fallback card copy. */
+export function cleanFallbackDescription(candidate: InstallerCandidate): string {
+  let text = sanitizeUntrustedText(candidate.description || "", 280);
+  if (!text) return DEFAULT_FALLBACK_DESCRIPTION;
+
+  const wasTruncated = text.length >= 275;
+  text = removeExactMetadataSegment(text, candidate.hours);
+  text = removeExactMetadataSegment(text, candidate.address);
+  text = removeExactMetadataSegment(text, candidate.phone);
+
+  const ratingLabel = formatRatingLabel(candidate.rating, candidate.reviews);
+  if (ratingLabel) {
+    text = removeExactMetadataSegment(text, ratingLabel);
+  }
+
+  const remainingSegments = text
+    .split("·")
+    .map((seg) => seg.trim())
+    .filter((seg, idx, arr) => {
+      if (!seg) return false;
+      if (STRUCTURED_RATING_TOKEN_REGEX.test(seg)) return false;
+      if (stripPhoneNumbers(seg) === "[phone omitted]") return false;
+      if (
+        wasTruncated &&
+        idx === arr.length - 1 &&
+        seg.length >= 4 &&
+        ((candidate.hours && candidate.hours.startsWith(seg)) ||
+          (candidate.address && candidate.address.startsWith(seg)) ||
+          (candidate.phone && candidate.phone.startsWith(seg)))
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+  const cleaned = stripPhoneNumbers(remainingSegments.join(" · "))
+    .replace(/\s*·\s*\[phone omitted\]/g, "")
+    .replace(/\[phone omitted\]\s*·\s*/g, "")
+    .trim();
+
+  return cleaned || DEFAULT_FALLBACK_DESCRIPTION;
+}
+
 function pickSanitizedMetadata(item: {
   rating?: number;
   reviews?: number;
@@ -158,8 +239,8 @@ function pickSanitizedMetadata(item: {
   hours?: string;
   placeId?: string;
 }): Partial<Pick<InstallerCandidate, "rating" | "reviews" | "phone" | "address" | "hours" | "placeId">> {
-  const rating = typeof item.rating === "number" && Number.isFinite(item.rating) ? item.rating : undefined;
-  const reviews = typeof item.reviews === "number" && Number.isFinite(item.reviews) ? item.reviews : undefined;
+  const rating = normalizeRating(item.rating);
+  const reviews = normalizeReviews(item.reviews);
   const phone = typeof item.phone === "string" ? sanitizeUntrustedText(item.phone, 40) || undefined : undefined;
   const address = typeof item.address === "string" ? sanitizeUntrustedText(item.address, 200) || undefined : undefined;
   const hours = typeof item.hours === "string" ? sanitizeUntrustedText(item.hours, 120) || undefined : undefined;
@@ -221,7 +302,9 @@ export function enforceGroundedInstallers(
       url: candidate.url,
       domain: candidate.domain,
       locationNote: stripPhoneNumbers(sanitizeUntrustedText(item.locationNote || "", 80)),
-      whyRelevant: stripPhoneNumbers(sanitizeUntrustedText(item.whyRelevant || candidate.description, 200)),
+      whyRelevant: stripPhoneNumbers(
+        sanitizeUntrustedText(item.whyRelevant || cleanFallbackDescription(candidate), 200),
+      ),
       ...pickSanitizedMetadata(candidate),
     });
     if (grounded.length >= maxResults) break;
@@ -239,7 +322,7 @@ export function mapCandidatesToFallback(
     url: c.url,
     domain: c.domain,
     locationNote: locationLabel,
-    whyRelevant: stripPhoneNumbers(c.description || "Direct local company website discovered via web search."),
+    whyRelevant: cleanFallbackDescription(c),
     ...pickSanitizedMetadata(c),
   }));
 }
