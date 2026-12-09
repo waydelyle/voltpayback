@@ -361,8 +361,10 @@ export function SolarPaybackCalculator() {
     { label: "Legacy 25D compare", value: input.includeLegacy25dCredit ? "On (2025 basis)" : "Off — expired" },
   ];
 
-  const backedUpLoadLabels = savedBattery
-    ? DEFAULT_BACKUP_LOADS.filter((l) => savedBattery.selectedLoadIds.includes(l.id)).map((l) => l.label)
+  const activeSavedBattery =
+    savedBattery && savedBattery.recommendedUnitCount > 0 ? savedBattery : null;
+  const backedUpLoadLabels = activeSavedBattery
+    ? DEFAULT_BACKUP_LOADS.filter((l) => activeSavedBattery.selectedLoadIds.includes(l.id)).map((l) => l.label)
     : [];
 
   return (
@@ -375,7 +377,7 @@ export function SolarPaybackCalculator() {
               VoltPayback · Independent Home Energy Modeling
             </div>
             <div className="mt-1 font-display text-[22px] font-bold leading-tight tracking-[-0.02em]">
-              {savedBattery || input.pairedWithBatterySelfConsumption
+              {activeSavedBattery || input.pairedWithBatterySelfConsumption
                 ? "Solar + Storage Proposal Audit Sheet"
                 : "Solar Proposal Audit Sheet"}
             </div>
@@ -1076,11 +1078,11 @@ export function SolarPaybackCalculator() {
               {result.recommendedSystemKw} kW array, and {wholeHomeDailyKwh} kWh/day load into Studio 02—then returns the
               sized battery cost straight back into this 25-year model.
             </p>
-            {savedBattery && (
+            {activeSavedBattery && (
               <div className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 rounded-md border border-[#b8ddd8] bg-[#f0fdfa] px-2 py-0.5 font-mono text-[11px] font-medium text-[#115e59]">
                 <span>
-                  Saved in audit sheet: {savedBattery.recommendedNameplateKwh} kWh ({savedBattery.recommendedUnitCount}×
-                  13.5 kWh · ${savedBattery.netInstalledCostUsd.toLocaleString("en-US")} net)
+                  Saved in audit sheet: {activeSavedBattery.recommendedNameplateKwh} kWh ({activeSavedBattery.recommendedUnitCount}×
+                  13.5 kWh · ${activeSavedBattery.netInstalledCostUsd.toLocaleString("en-US")} net)
                 </span>
               </div>
             )}
@@ -1169,49 +1171,49 @@ export function SolarPaybackCalculator() {
         </div>
 
         {/* Print-only Merged Sized Battery Storage Section (when saved in vp_job_v1) */}
-        {savedBattery && (
+        {activeSavedBattery && (
           <div className="hidden print-only vp-card p-4 print-break-inside-avoid">
             <div className="flex items-baseline justify-between border-b border-[#14181f] pb-1.5">
               <div className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.14em] text-[#0f766e]">
-                Paired Battery Backup &amp; TOU Storage Specification ({savedBattery.stateCode})
+                Paired Battery Backup &amp; TOU Storage Specification ({activeSavedBattery.stateCode})
               </div>
               <div className="font-mono text-[9.5px] text-[#47505e]">
-                {savedBattery.scope === "whole-home" ? "Whole-Home Backup" : "Critical Loads Panel"}
+                {activeSavedBattery.scope === "whole-home" ? "Whole-Home Backup" : "Critical Loads Panel"}
               </div>
             </div>
             <dl className="mt-2 grid grid-cols-3 gap-x-6 text-[10.5px]">
               <div className="flex justify-between border-b border-[#dfd9cc] py-1">
                 <dt className="text-[#47505e]">Recommended Bank</dt>
                 <dd className="font-mono-num font-semibold">
-                  {savedBattery.recommendedNameplateKwh} kWh ({savedBattery.recommendedUnitCount}× 13.5)
+                  {activeSavedBattery.recommendedNameplateKwh} kWh ({activeSavedBattery.recommendedUnitCount}× 13.5)
                 </dd>
               </div>
               <div className="flex justify-between border-b border-[#dfd9cc] py-1">
                 <dt className="text-[#47505e]">Continuous / Surge</dt>
                 <dd className="font-mono-num font-semibold">
-                  {savedBattery.continuousInverterKw} kW / {savedBattery.peakSurgeKw} kW
+                  {activeSavedBattery.continuousInverterKw} kW / {activeSavedBattery.peakSurgeKw} kW
                 </dd>
               </div>
               <div className="flex justify-between border-b border-[#dfd9cc] py-1">
                 <dt className="text-[#47505e]">Outage Autonomy</dt>
-                <dd className="font-mono-num font-semibold">{savedBattery.autonomyDays} days</dd>
+                <dd className="font-mono-num font-semibold">{activeSavedBattery.autonomyDays} days</dd>
               </div>
               <div className="flex justify-between border-b border-[#dfd9cc] py-1">
                 <dt className="text-[#47505e]">Net Installed Cost</dt>
                 <dd className="font-mono-num font-semibold">
-                  ${savedBattery.netInstalledCostUsd.toLocaleString("en-US")}
+                  ${activeSavedBattery.netInstalledCostUsd.toLocaleString("en-US")}
                 </dd>
               </div>
               <div className="flex justify-between border-b border-[#dfd9cc] py-1">
                 <dt className="text-[#47505e]">TOU Tariff Modeled</dt>
                 <dd className="font-mono-num font-semibold">
-                  {savedBattery.touPeakCentsKwh}¢ / {savedBattery.touOffPeakCentsKwh}¢
+                  {activeSavedBattery.touPeakCentsKwh}¢ / {activeSavedBattery.touOffPeakCentsKwh}¢
                 </dd>
               </div>
               <div className="flex justify-between border-b border-[#dfd9cc] py-1">
                 <dt className="text-[#47505e]">Est. TOU Arbitrage</dt>
                 <dd className="font-mono-num font-semibold">
-                  ${savedBattery.touAnnualSavingsUsd.toLocaleString("en-US")}/yr
+                  ${activeSavedBattery.touAnnualSavingsUsd.toLocaleString("en-US")}/yr
                 </dd>
               </div>
             </dl>

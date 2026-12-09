@@ -31,6 +31,7 @@ import {
   saveSolarJobSnapshot,
 } from "@/lib/job";
 import { buildDeterministicSolarAudit } from "@/lib/quote-audit";
+import { buildPageMetadata, SITE_URL } from "@/lib/seo";
 
 function installMemoryWindow() {
   const store = new Map<string, string>();
@@ -333,5 +334,45 @@ describe("Blank param coercion and Battery Backup 0-load edge case", () => {
     expect(saved?.battery?.selectedLoadIds).toEqual([]);
     expect(saved?.battery?.recommendedUnitCount).toBe(0);
     expect(saved?.battery?.recommendedNameplateKwh).toBe(0);
+  });
+});
+
+describe("SEO page metadata social images and canonical URLs", () => {
+  it("emits openGraph and twitter images while preserving https://voltpayback.com canonical URLs", () => {
+    const subpage = buildPageMetadata({
+      title: "Home Battery Backup & TOU Sizing Calculator",
+      description: "Size home battery storage and estimate TOU savings.",
+      path: "/battery-backup-calculator",
+    });
+
+    expect(SITE_URL).toBe("https://voltpayback.com");
+    expect(subpage.alternates?.canonical).toBe("https://voltpayback.com/battery-backup-calculator");
+    expect(subpage.openGraph?.url).toBe("https://voltpayback.com/battery-backup-calculator");
+    expect(subpage.openGraph?.images).toEqual([
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Home Battery Backup & TOU Sizing Calculator",
+      },
+    ]);
+    expect(subpage.twitter?.images).toEqual(["/twitter-image"]);
+
+    const rootMeta = buildPageMetadata({
+      title: "VoltPayback Home",
+      description: "Solar payback studio.",
+      path: "/",
+    });
+    expect(rootMeta.alternates?.canonical).toBe("https://voltpayback.com");
+    expect(rootMeta.openGraph?.url).toBe("https://voltpayback.com");
+    expect(rootMeta.openGraph?.images).toEqual([
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "VoltPayback Home",
+      },
+    ]);
+    expect(rootMeta.twitter?.images).toEqual(["/twitter-image"]);
   });
 });
