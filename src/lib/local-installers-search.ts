@@ -133,9 +133,15 @@ function mapSearchApiItemToRaw(item: SearchApiLocalResult): RawSearchItem {
     (typeof item.open_state === "string" ? item.open_state.trim() : "");
   const placeId = typeof item.place_id === "string" ? item.place_id.trim() : "";
 
+  const ratingLabel =
+    rating != null
+      ? reviews != null
+        ? `${rating}★ (${reviews} ${reviews === 1 ? "review" : "reviews"})`
+        : `${rating}★`
+      : null;
   const description = [
     type || null,
-    rating != null ? `${rating}★ (${reviews ?? 0} reviews)` : null,
+    ratingLabel,
     address || null,
     phone || null,
     hours || null,

@@ -221,7 +221,7 @@ describe("Local installer SearchApi google_maps + Firecrawl fallback", () => {
       url: "https://hillcountrysun.example",
       domain: "hillcountrysun.example",
       title: "Hill Country Sunworks",
-      description: "Solar energy contractor · 4.7★ (0 reviews) · 450 Lamar Blvd, Austin, TX · Closes soon · 5 PM",
+      description: "Solar energy contractor · 4.7★ · 450 Lamar Blvd, Austin, TX · Closes soon · 5 PM",
       rating: 4.7,
       address: "450 Lamar Blvd, Austin, TX",
       hours: "Closes soon · 5 PM",
