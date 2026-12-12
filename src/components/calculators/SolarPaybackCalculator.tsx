@@ -1,5 +1,7 @@
 "use client";
 
+import { useScenarioLink } from "./useScenarioLink";
+
 import { AlertTriangle, ArrowRight, BatteryCharging, Check, Copy, Info, Printer, Share2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SolarCashFlowChart } from "@/components/charts/SolarCashFlowChart";
@@ -47,7 +49,7 @@ interface ProvenanceBanner {
 export function SolarPaybackCalculator() {
   useWebMcpTools(solarPaybackWebMcpTools);
   const [input, setInput] = useState<SolarPaybackInput>(() => buildDefaultSolarInput("CA"));
-  const [copied, setCopied] = useState(false);
+  const { copied, copyScenario, manualCopy } = useScenarioLink();
   const [printedOn, setPrintedOn] = useState("");
   const [provenance, setProvenance] = useState<ProvenanceBanner | null>(null);
   const [savedBattery, setSavedBattery] = useState<SavedBatterySnapshot | null>(null);
@@ -265,14 +267,7 @@ export function SolarPaybackCalculator() {
   async function handleCopyShareUrl() {
     const params = serializeSolarInputToParams(input);
     const url = `${window.location.origin}/?${params.toString()}`;
-    window.history.replaceState(null, "", `/?${params.toString()}`);
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2400);
-    } catch {
-      setCopied(false);
-    }
+    await copyScenario(url);
   }
 
   const eff = result.effectiveInputs;
@@ -369,6 +364,7 @@ export function SolarPaybackCalculator() {
 
   return (
     <div ref={studioTopRef} className="print-sheet">
+      {manualCopy}
       {/* Print-only Architectural Audit Sheet Header */}
       <div className="hidden print-only mb-4">
         <div className="flex items-end justify-between gap-6 border-b-2 border-[#14181f] pb-2.5">

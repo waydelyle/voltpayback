@@ -5,7 +5,7 @@ export function TelemetryStrip() {
   const { electricity, propane, natGas } = FEED_METADATA;
 
   return (
-    <div className="no-print bg-[#14181f] text-[#cbd2dc]">
+    <div role="region" aria-label="Energy data reference" className="no-print bg-[#14181f] text-[#cbd2dc]">
       <div className="mx-auto flex h-8 max-w-6xl items-center justify-between gap-4 overflow-hidden whitespace-nowrap px-4 font-mono text-[10.5px] uppercase tracking-[0.1em] sm:px-6">
         <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <span className="inline-flex shrink-0 items-center gap-1.5 text-[#f59e0b]">

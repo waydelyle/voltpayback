@@ -1,5 +1,7 @@
 "use client";
 
+import { useScenarioLink } from "./useScenarioLink";
+
 import { ArrowRight, Check, Compass, Share2, Sun } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TiltAngleDiagram } from "@/components/charts/TiltAngleDiagram";
@@ -99,7 +101,7 @@ export function SolarTiltCalculator() {
   // Raw text of the latitude field while it has focus. React resets a controlled number input to its
   // value prop after every keystroke, which would erase a typed "-" before the digits arrive.
   const [latitudeDraft, setLatitudeDraft] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { copied, copyScenario, manualCopy } = useScenarioLink();
   const [provenance, setProvenance] = useState<ProvenanceBanner | null>(null);
   const userEditedRef = useRef(false);
   const handoffAppliedAtRef = useRef(0);
@@ -226,14 +228,7 @@ export function SolarTiltCalculator() {
   async function handleCopyShareUrl() {
     const query = serializeSolarTiltToParams(state).toString();
     const url = `${window.location.origin}${PAGE_PATH}?${query}`;
-    window.history.replaceState(null, "", `${PAGE_PATH}?${query}`);
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2400);
-    } catch {
-      setCopied(false);
-    }
+    await copyScenario(url);
   }
 
   const city = findTiltCity(state.cityId);
@@ -273,6 +268,7 @@ export function SolarTiltCalculator() {
 
   return (
     <div>
+      {manualCopy}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Controls Column */}
         <div className="min-w-0 space-y-6 vp-card p-5 sm:p-6 lg:col-span-5 lg:self-start">

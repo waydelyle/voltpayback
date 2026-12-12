@@ -1,5 +1,7 @@
 "use client";
 
+import { useScenarioLink } from "./useScenarioLink";
+
 import { ArrowRight, Check, Printer, Share2, Sun } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TouLoadShiftChart } from "@/components/charts/TouLoadShiftChart";
@@ -35,7 +37,7 @@ interface ProvenanceBanner {
 
 export function BatteryBackupCalculator() {
   const [state, setState] = useState<BatteryUrlState>(() => buildDefaultBatteryUrlState("CA"));
-  const [copied, setCopied] = useState(false);
+  const { copied, copyScenario, manualCopy } = useScenarioLink();
   const [printedOn, setPrintedOn] = useState("");
   const [provenance, setProvenance] = useState<ProvenanceBanner | null>(null);
   const [savedSolar, setSavedSolar] = useState<SavedSolarSummary | null>(null);
@@ -273,14 +275,7 @@ export function BatteryBackupCalculator() {
   async function handleCopyShareUrl() {
     const params = serializeBatteryInputToParams(state);
     const url = `${window.location.origin}/battery-backup-calculator?${params.toString()}`;
-    window.history.replaceState(null, "", `/battery-backup-calculator?${params.toString()}`);
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2400);
-    } catch {
-      setCopied(false);
-    }
+    await copyScenario(url);
   }
 
   const solarReturnHref = handoffHref(
@@ -309,6 +304,7 @@ export function BatteryBackupCalculator() {
 
   return (
     <div className="print-sheet">
+      {manualCopy}
       {/* Print-only Homeowner Solar + Storage Audit Sheet Header */}
       <div className="hidden print-only mb-4">
         <div className="flex items-end justify-between gap-6 border-b-2 border-[#14181f] pb-2.5">

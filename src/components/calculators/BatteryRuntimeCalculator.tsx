@@ -1,5 +1,7 @@
 "use client";
 
+import { useScenarioLink } from "./useScenarioLink";
+
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -49,7 +51,7 @@ export function BatteryRuntimeCalculator() {
   const [state, setState] = useState<BatteryRuntimeInput>(() => buildDefaultBatteryRuntimeInput());
   const [customVoltageMode, setCustomVoltageMode] = useState(false);
   const [customVoltageDraft, setCustomVoltageDraft] = useState("12");
-  const [copied, setCopied] = useState(false);
+  const { copied, copyScenario, manualCopy } = useScenarioLink();
   const [customCounter, setCustomCounter] = useState(1);
 
   useEffect(() => {
@@ -302,14 +304,7 @@ export function BatteryRuntimeCalculator() {
     const params = serializeBatteryRuntimeParams(state);
     const pathWithQuery = `/battery-runtime-calculator?${params.toString()}`;
     const url = `${window.location.origin}${pathWithQuery}`;
-    window.history.replaceState(null, "", pathWithQuery);
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2400);
-    } catch {
-      setCopied(false);
-    }
+    await copyScenario(url);
   }
 
   const showInverterControls =
@@ -317,6 +312,7 @@ export function BatteryRuntimeCalculator() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
+      {manualCopy}
       {/* Left Column — Battery & Load Configuration */}
       <div className="min-w-0 space-y-5 vp-card p-5 sm:p-6 lg:col-span-5 lg:self-start">
         {/* 1. Battery Chemistry */}
