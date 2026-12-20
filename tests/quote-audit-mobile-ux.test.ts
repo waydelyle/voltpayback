@@ -29,6 +29,7 @@ import {
   type ImageCodec,
   type ImageSize,
 } from "@/lib/image-compress";
+import { shouldResyncFromUrl } from "@/lib/job";
 import { buildDeterministicSolarAudit, type SolarQuoteAuditResult } from "@/lib/quote-audit";
 import { auditErrorMessage, readAuditResponse } from "@/lib/quote-audit-client";
 import { formatAuditForClipboard } from "@/lib/quote-audit-copy";
@@ -148,6 +149,18 @@ describe("image-compress", () => {
     });
   });
 
+  it("rejects empty or truncated files instead of attaching nothing", async () => {
+    const { codec, calls } = fakeCodec({ failDecode: true });
+    await expect(compressImageForUpload(blobOf(0, "image/jpeg"), codec)).rejects.toMatchObject({ code: "empty" });
+    await expect(compressImageForUpload(blobOf(11, "image/png"), codec)).rejects.toMatchObject({ code: "empty" });
+    expect(calls).toHaveLength(0);
+
+    const emptyRead: ImageCodec = { ...codec, toBase64: async () => "" };
+    await expect(compressImageForUpload(blobOf(5000, "image/png"), emptyRead)).rejects.toMatchObject({
+      code: "decode-failed",
+    });
+  });
+
   it("gives up cleanly when no encode ever fits", async () => {
     const { codec, released } = fakeCodec({ encodedBytes: () => MAX_COMPRESSED_BYTES + 1 });
     await expect(compressImageForUpload(blobOf(8_000_000, "image/jpeg"), codec)).rejects.toMatchObject({
@@ -246,6 +259,21 @@ describe("readAuditResponse", () => {
     await expect(readAuditResponse(html(200))).resolves.toMatchObject({ ok: false });
   });
 
+  it("rejects a 200 whose numeric fields are missing or mistyped, which would crash formatting", async () => {
+    const audit = sampleAudit();
+    const { pricePerWattUsd: _omitted, ...withoutPrice } = audit.extracted;
+    void _omitted;
+    await expect(readAuditResponse(json(200, { ...audit, extracted: withoutPrice }))).resolves.toMatchObject({
+      ok: false,
+    });
+    await expect(
+      readAuditResponse(json(200, { ...audit, extracted: { ...audit.extracted, estimatedDealerFeeUsd: "10100" } })),
+    ).resolves.toMatchObject({ ok: false });
+    await expect(
+      readAuditResponse(json(200, { ...audit, extracted: { ...audit.extracted, mentionsExpiredFederal25d: "yes" } })),
+    ).resolves.toMatchObject({ ok: false });
+  });
+
   it("classifies successful audits as ok, fallback or empty", async () => {
     const audit = sampleAudit();
     await expect(readAuditResponse(json(200, audit))).resolves.toMatchObject({ ok: true, outcome: "ok" });
@@ -306,6 +334,21 @@ describe("analytics allowlist", () => {
   });
 });
 
+describe("shouldResyncFromUrl", () => {
+  it("re-reads the URL for handoff fragments and changed query strings only", () => {
+    expect(shouldResyncFromUrl("#st=CA&kw=8&from=tilt", "", "")).toBe(true);
+    expect(shouldResyncFromUrl("", "?st=NY&bill=300", "?st=TX&bill=310")).toBe(true);
+    expect(shouldResyncFromUrl("", "", "?st=TX&bill=310")).toBe(true);
+  });
+
+  it("leaves edited inputs alone for on-page anchors and Back to the same scenario", () => {
+    expect(shouldResyncFromUrl("#quote-audit", "?st=TX&bill=310", "?st=TX&bill=310")).toBe(false);
+    expect(shouldResyncFromUrl("#main-content", "", "")).toBe(false);
+    expect(shouldResyncFromUrl("", "?st=TX&bill=310", "?st=TX&bill=310")).toBe(false);
+    expect(shouldResyncFromUrl("#solar-results", "", "")).toBe(false);
+  });
+});
+
 describe("panel count surfacing", () => {
   it("derives the offset target from the export credit ratio", () => {
     expect(solarOffsetTarget(1)).toBe(0.95);
@@ -346,7 +389,10 @@ describe("server-rendered markup", () => {
     const html = renderToStaticMarkup(React.createElement(SolarQuoteAuditWidget, {}));
     expect(html).toContain('id="quote-audit"');
     expect(html).toContain("Have a PDF solar proposal? Screenshot the pricing page and upload it here.");
-    expect(html).toContain("Photos are read once to audit your quote and are not stored.");
+    expect(html.replace(/\s+/g, " ")).toContain(
+      "Photos are sent once to our AI provider to audit your quote and are not stored by VoltPayback.",
+    );
+    expect(html).toMatch(/<a[^>]*href="\/privacy"/);
     expect(html).toContain('accept="image/jpeg,image/png,image/webp"');
     expect(html).not.toContain("3.1 MB");
   });
@@ -358,7 +404,11 @@ describe("server-rendered markup", () => {
     const bar = html.match(/<a[^>]*data-testid="mobile-result-bar"[^>]*>/)?.[0] ?? "";
     expect(bar).toContain('href="#solar-results"');
     expect(bar).toContain("lg:hidden");
-    expect(bar).toContain("no-print");
+    // The bar sits inside the inputs column (which is not printed) and before the results, so it
+    // can only stay pinned while the inputs are on screen.
+    expect(html.indexOf('data-testid="mobile-result-bar"')).toBeLessThan(html.indexOf('id="solar-results"'));
+    expect(html.indexOf('data-testid="mobile-result-bar"')).toBeGreaterThan(html.indexOf('id="solar-state"'));
+    expect(bar).not.toContain("aria-hidden");
     expect(html).toMatch(new RegExp(`data-testid="bar-panels"[^>]*>${ca.panelCount}<`));
     expect(html).toContain(formatPaybackYears(ca.paybackYears));
     expect(html).toContain(formatSignedUsd(ca.netSavings25YrUsd));
@@ -374,7 +424,15 @@ describe("server-rendered markup", () => {
     expect(html).toContain("How Many Solar Panels Do I Need?");
     const ca = buildPanelCountExample("CA");
     expect(html).toContain(`${ca.panelCount} panels`);
-    // Exactly one page heading, and no followed external links introduced by the new sections.
     expect(html.match(/<h1\b/g)).toHaveLength(1);
+    // The new sections link nowhere off-site: no embed, cross-promo or competitor links.
+    const panelSection = html.slice(html.indexOf('<section id="panel-count"'));
+    expect(panelSection).toContain("How Many Solar Panels Do I Need?");
+    expect(panelSection.slice(0, panelSection.indexOf("</section>"))).not.toMatch(/<a\b/);
+    const masthead = html.slice(html.indexOf("<h1"), html.indexOf('id="solar-state"'));
+    expect(masthead.match(/<a\b[^>]*href="([^"]*)"/g)).toEqual([
+      expect.stringContaining('href="#quote-audit"'),
+      expect.stringContaining('href="#solar-results"'),
+    ]);
   });
 });

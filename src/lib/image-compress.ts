@@ -3,7 +3,8 @@
  *
  * Phone photos are routinely 4–12 MB, well over what the audit endpoint accepts. Instead of
  * rejecting them, the image is redrawn on a canvas no larger than 1568 px on its long edge and
- * re-encoded as JPEG. Re-encoding also drops embedded metadata such as GPS location.
+ * re-encoded as JPEG. Re-encoding also drops embedded metadata such as GPS location; the rare
+ * fallback that sends a small original untouched (when the browser cannot redraw it) does not.
  */
 
 export const MAX_IMAGE_EDGE_PX = 1568;
@@ -11,6 +12,8 @@ export const MAX_IMAGE_EDGE_PX = 1568;
 export const MAX_COMPRESSED_BYTES = 2_800_000;
 /** Largest source file we will try to decode in the browser. */
 export const MAX_SOURCE_BYTES = 40_000_000;
+/** Shorter than any real image header; the audit endpoint needs 12 bytes to sniff the type. */
+export const MIN_SOURCE_BYTES = 12;
 export const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
 const QUALITY_STEPS = [0.86, 0.74, 0.6] as const;
@@ -32,7 +35,7 @@ export interface CompressedImage {
   recompressed: boolean;
 }
 
-export type ImageCompressErrorCode = "unsupported-type" | "too-large" | "decode-failed";
+export type ImageCompressErrorCode = "unsupported-type" | "too-large" | "empty" | "decode-failed";
 
 export class ImageCompressError extends Error {
   readonly code: ImageCompressErrorCode;
@@ -149,27 +152,35 @@ export const browserImageCodec: ImageCodec = {
       release,
       encodeJpeg(size, quality) {
         const canvas = document.createElement("canvas");
-        canvas.width = size.width;
-        canvas.height = size.height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return Promise.reject(new Error("canvas unavailable"));
-        // JPEG has no alpha channel: flatten transparent screenshots onto white, not black.
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, size.width, size.height);
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(source, 0, 0, size.width, size.height);
+        // Release the backing store promptly on every path; mobile Safari caps total canvas memory.
+        const freeCanvas = () => {
+          canvas.width = 0;
+          canvas.height = 0;
+        };
         return new Promise<Blob>((resolve, reject) => {
-          canvas.toBlob(
-            (blob) => {
-              // Release the backing store promptly; mobile Safari caps total canvas memory.
-              canvas.width = 0;
-              canvas.height = 0;
-              if (blob && blob.type === "image/jpeg") resolve(blob);
-              else reject(new Error("encode failed"));
-            },
-            "image/jpeg",
-            quality,
-          );
+          try {
+            canvas.width = size.width;
+            canvas.height = size.height;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) throw new Error("canvas unavailable");
+            // JPEG has no alpha channel: flatten transparent screenshots onto white, not black.
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, size.width, size.height);
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(source, 0, 0, size.width, size.height);
+            canvas.toBlob(
+              (blob) => {
+                freeCanvas();
+                if (blob && blob.size > 0 && blob.type === "image/jpeg") resolve(blob);
+                else reject(new Error("encode failed"));
+              },
+              "image/jpeg",
+              quality,
+            );
+          } catch (err) {
+            freeCanvas();
+            reject(err instanceof Error ? err : new Error("encode failed"));
+          }
         });
       },
     };
@@ -189,6 +200,12 @@ export async function compressImageForUpload(
     throw new ImageCompressError(
       "unsupported-type",
       "Please upload a JPEG, PNG, or WebP photo or screenshot. For a PDF proposal, screenshot the pricing page and upload that.",
+    );
+  }
+  if (file.size < MIN_SOURCE_BYTES) {
+    throw new ImageCompressError(
+      "empty",
+      "That file is empty or incomplete. Choose a different photo or screenshot of the pricing page.",
     );
   }
   if (file.size > MAX_SOURCE_BYTES) {
@@ -228,8 +245,10 @@ export async function compressImageForUpload(
   // The browser could not redraw the image. A small original can still be sent untouched.
   if (file.size <= MAX_COMPRESSED_BYTES) {
     try {
+      const base64 = await codec.toBase64(file);
+      if (!base64) throw new Error("empty read");
       return {
-        base64: await codec.toBase64(file),
+        base64,
         mediaType: file.type,
         bytes: file.size,
         originalBytes: file.size,

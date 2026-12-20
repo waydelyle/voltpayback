@@ -64,10 +64,9 @@ export function sanitizeEvent(name: string, props: unknown): Record<string, stri
 
 export function trackEvent<N extends AnalyticsEventName>(name: N, props: AnalyticsEventProps<N>): void {
   if (typeof window === "undefined") return;
-  const clean = sanitizeEvent(name, props);
-  if (!clean) return;
   try {
-    track(name, clean);
+    const clean = sanitizeEvent(name, props);
+    if (clean) track(name, clean);
   } catch {
     // Analytics must never break a tool.
   }

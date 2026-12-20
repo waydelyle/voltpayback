@@ -22,6 +22,23 @@ export function auditErrorMessage(status: number): string {
   return GENERIC_ERROR;
 }
 
+const isNullableNumber = (value: unknown) =>
+  value === null || (typeof value === "number" && Number.isFinite(value));
+
+/** `extracted` fields the UI formats as numbers whenever they are not null. */
+const NULLABLE_NUMBER_FIELDS = [
+  "systemSizeKw",
+  "quotedTotalUsd",
+  "cashPriceUsd",
+  "pricePerWattUsd",
+  "ppwDeltaPct",
+  "estimatedAnnualKwh",
+  "nrelExpectedKwh",
+  "loanAprPct",
+  "estimatedDealerFeePct",
+  "estimatedDealerFeeUsd",
+] as const;
+
 function isAuditResult(value: unknown): value is SolarQuoteAuditResult {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
@@ -38,7 +55,10 @@ function isAuditResult(value: unknown): value is SolarQuoteAuditResult {
     typeof extracted === "object" &&
     extracted !== null &&
     typeof extracted.stateBenchmarkPpwUsd === "number" &&
-    typeof extracted.offsetRealismNote === "string"
+    Number.isFinite(extracted.stateBenchmarkPpwUsd) &&
+    typeof extracted.offsetRealismNote === "string" &&
+    typeof extracted.mentionsExpiredFederal25d === "boolean" &&
+    NULLABLE_NUMBER_FIELDS.every((field) => isNullableNumber(extracted[field]))
   );
 }
 

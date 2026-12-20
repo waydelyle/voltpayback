@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, ArrowUpRight, Check, CheckCircle2, Copy, FileUp, ShieldAlert, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { statusBucket, trackEvent } from "@/lib/analytics";
 import { ALL_STATES } from "@/lib/energy/benchmarks";
@@ -249,8 +250,12 @@ export function SolarQuoteAuditWidget({
           </p>
           <p id="audit-file-help" className="mt-1 text-xs leading-relaxed text-[#47505e]">
             Have a PDF solar proposal? Screenshot the pricing page and upload it here. Photos are
-            read once to audit your quote and are not stored. Large phone photos are resized on your
-            device before they are sent.
+            sent once to our AI provider to audit your quote and are not stored by VoltPayback. Cover
+            account numbers and street addresses first; see the{" "}
+            <Link href="/privacy" prefetch={false} className="font-medium text-[#b45309] underline underline-offset-2">
+              privacy policy
+            </Link>
+            . Large phone photos are resized on your device before they are sent.
           </p>
         </div>
       </div>
