@@ -54,6 +54,16 @@ export function readHandoffParams(): HandoffReadResult | null {
 }
 
 /**
+ * Decides whether a `popstate` / `hashchange` event should re-read calculator state from the URL.
+ * A handoff fragment (`#st=CA&kw=8`) always does. Otherwise only a changed query string does:
+ * on-page anchors such as `#quote-audit` or `#main-content` leave the state where it is.
+ */
+export function shouldResyncFromUrl(hash: string, search: string, lastSyncedSearch: string | null): boolean {
+  if (hash.replace(/^#/, "").includes("=")) return true;
+  return search !== lastSyncedSearch;
+}
+
+/**
  * Clears the URL fragment in-place after applying a cross-tool handoff so page refreshes
  * do not re-apply the handoff over subsequent edits. Preserves pathname and query string.
  */

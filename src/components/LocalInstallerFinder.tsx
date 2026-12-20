@@ -2,6 +2,7 @@
 
 import { Clock, ExternalLink, Loader2, MapPin, Phone, Search, ShieldCheck } from "lucide-react";
 import { useState } from "react";
+import { trackEvent } from "@/lib/analytics";
 import { ALL_STATES } from "@/lib/energy/benchmarks";
 import type { GroundedInstaller, InstallerTrade, LocalInstallersResponse } from "@/lib/local-installers";
 
@@ -167,6 +168,7 @@ export function LocalInstallerFinder({
     }
     setLoading(true);
     setError(null);
+    trackEvent("pro_search", { trade });
     try {
       const res = await fetch("/api/ai/local-installers", {
         method: "POST",

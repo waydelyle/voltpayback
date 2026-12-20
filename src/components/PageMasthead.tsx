@@ -23,6 +23,8 @@ interface Props {
   title: ReactNode;
   deck: ReactNode;
   specs?: MastheadSpec[];
+  /** Optional row of primary actions shown directly under the deck */
+  actions?: ReactNode;
   accent?: "amber" | "emerald";
   noPrint?: boolean;
   /** Narrow article-style column (methodology) */
@@ -37,6 +39,7 @@ export function PageMasthead({
   title,
   deck,
   specs = [],
+  actions,
   accent = "amber",
   noPrint = false,
   compact = false,
@@ -59,6 +62,7 @@ export function PageMasthead({
             {title}
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#47505e] sm:text-[17px]">{deck}</p>
+          {actions ? <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2">{actions}</div> : null}
         </div>
 
         {specs.length > 0 && (

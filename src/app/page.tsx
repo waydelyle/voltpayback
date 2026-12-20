@@ -4,9 +4,12 @@ import { ArrowUpRight, BatteryCharging, Compass, Flame, Gauge, PlugZap, Thermome
 import { SolarPaybackCalculator } from "@/components/calculators/SolarPaybackCalculator";
 import { FaqSection } from "@/components/FaqSection";
 import { JsonLd } from "@/components/JsonLd";
+import { JumpLink } from "@/components/JumpLink";
 import { PageMasthead } from "@/components/PageMasthead";
 import { PrimarySourcesBar } from "@/components/PrimarySourcesBar";
 import { FEED_METADATA } from "@/lib/energy/benchmarks";
+import { NREL_PERFORMANCE_RATIO } from "@/lib/energy/solar-payback";
+import { buildPanelCountExample } from "@/lib/energy/solar-result-format";
 import { buildConnectedGraph, SITE_URL } from "@/lib/seo";
 
 const PAGE_TITLE = "Solar Cost & 25-Year Payback Calculator | VoltPayback";
@@ -100,6 +103,10 @@ const HUB_CARDS = [
   },
 ];
 
+/** Worked examples come from the calculator engine itself, at each state's default inputs. */
+const PANEL_EXAMPLE = buildPanelCountExample("CA");
+const PANEL_EXAMPLE_ROWS = ["CA", "TX", "FL", "NY"].map(buildPanelCountExample);
+
 export default function HomePage() {
   const graph = buildConnectedGraph({
     path: "/",
@@ -129,6 +136,22 @@ export default function HomePage() {
             installer quote against live U.S. EIA &amp; NREL benchmarks.
           </>
         }
+        actions={
+          <>
+            <JumpLink
+              targetId="quote-audit"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#14181f] px-4 py-2 text-sm font-semibold text-white shadow-[inset_0_-2px_0_#d97706] transition-colors hover:bg-[#272f3d]"
+            >
+              Audit a quote I already have <span aria-hidden="true">→</span>
+            </JumpLink>
+            <JumpLink
+              targetId="solar-results"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#14181f] px-4 py-2 text-sm font-semibold text-[#14181f] transition-colors hover:bg-[#14181f] hover:text-white"
+            >
+              See payback results <span aria-hidden="true">↓</span>
+            </JumpLink>
+          </>
+        }
         specs={[
           { label: "U.S. avg rate", value: `${FEED_METADATA.electricity.usAverageCentsKwh}¢/kWh` },
           { label: "EIA period", value: FEED_METADATA.electricity.periodLabel },
@@ -138,6 +161,72 @@ export default function HomePage() {
       />
 
       <SolarPaybackCalculator />
+
+      {/* Server-rendered panel count explanation with a worked example from the engine */}
+      <section id="panel-count" className="no-print mt-14 sm:mt-16">
+        <h2 className="border-b-2 border-[#14181f] pb-3 font-display text-xl font-bold tracking-[-0.02em] text-[#14181f] sm:text-2xl">
+          How Many Solar Panels Do I Need?
+        </h2>
+        <div className="mt-5 grid gap-6 lg:grid-cols-12">
+          <div className="min-w-0 space-y-3 text-[15px] leading-relaxed text-[#2c333d] lg:col-span-6">
+            <p>
+              The calculator above sizes the array from your electricity use, then converts it to a
+              panel count at {PANEL_EXAMPLE.panelWattage} W per panel. Example: a $
+              {PANEL_EXAMPLE.monthlyBillUsd}/month {PANEL_EXAMPLE.stateName} bill at{" "}
+              {PANEL_EXAMPLE.rateCentsKwh}¢/kWh is about{" "}
+              {PANEL_EXAMPLE.annualUsageKwh.toLocaleString("en-US")} kWh a year, which works out to a{" "}
+              {PANEL_EXAMPLE.systemKw} kW system, or{" "}
+              <strong className="font-semibold text-[#14181f]">{PANEL_EXAMPLE.panelCount} panels</strong>.
+            </p>
+            <p>
+              System size is annual kWh × the offset target ÷ the yearly output of 1 kW of panels
+              (peak sun hours × 365 × {NREL_PERFORMANCE_RATIO} system efficiency × your roof
+              factor). The offset target is 95% where exports earn close to the retail rate and 85%
+              in net-billing states. Panel count is system watts ÷ {PANEL_EXAMPLE.panelWattage},
+              rounded, with a 6-panel minimum.
+            </p>
+            <p className="text-sm text-[#47505e]">
+              This is a planning estimate. Your installer&apos;s count will differ with panel wattage,
+              usable roof area, shading, and roof direction; change the roof and usage inputs above
+              to see the count update.
+            </p>
+          </div>
+          <div className="min-w-0 lg:col-span-6">
+            <div className="overflow-x-auto rounded-[10px] border border-[#dfd9cc] bg-white">
+              <table className="w-full min-w-[21rem] text-left text-sm">
+                <caption className="border-b border-[#dfd9cc] px-4 py-2.5 text-left font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#0f766e]">
+                  Same ${PANEL_EXAMPLE.monthlyBillUsd}/month bill, four states
+                </caption>
+                <thead className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#646e7d]">
+                  <tr>
+                    <th scope="col" className="px-4 py-2 font-medium">State</th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">kWh/yr</th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">Sun hrs</th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">System</th>
+                    <th scope="col" className="px-4 py-2 text-right font-medium">Panels</th>
+                  </tr>
+                </thead>
+                <tbody className="font-mono-num text-[13px] text-[#14181f]">
+                  {PANEL_EXAMPLE_ROWS.map((row) => (
+                    <tr key={row.stateCode} className="border-t border-[#efece4]">
+                      <th scope="row" className="px-4 py-2 font-sans font-semibold">{row.stateName}</th>
+                      <td className="px-3 py-2 text-right">{row.annualUsageKwh.toLocaleString("en-US")}</td>
+                      <td className="px-3 py-2 text-right">{row.peakSunHours}</td>
+                      <td className="px-3 py-2 text-right">{row.systemKw} kW</td>
+                      <td className="px-4 py-2 text-right font-bold">{row.panelCount}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-[#646e7d]">
+              Each row uses that state&apos;s EIA {FEED_METADATA.electricity.periodLabel} residential
+              rate and NREL PVWatts peak sun hours on an unshaded south-facing roof. A cheaper rate
+              means more kWh for the same bill, so more panels.
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* Companion Home Energy Calculators */}
       <section className="no-print mt-14 sm:mt-16">
