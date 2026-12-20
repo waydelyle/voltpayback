@@ -1,15 +1,22 @@
 "use client";
 
-import { AlertTriangle, ArrowUpRight, Check, CheckCircle2, FileUp, ShieldAlert, Sparkles } from "lucide-react";
-import { useState, type ChangeEvent } from "react";
+import { AlertTriangle, ArrowUpRight, Check, CheckCircle2, Copy, FileUp, ShieldAlert, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { statusBucket, trackEvent } from "@/lib/analytics";
 import { ALL_STATES } from "@/lib/energy/benchmarks";
+import {
+  compressImageForUpload,
+  describeCompression,
+  ImageCompressError,
+  type CompressedImage,
+} from "@/lib/image-compress";
 import { saveAuditedQuoteSnapshot } from "@/lib/job";
 import type { SolarQuoteAuditResult } from "@/lib/quote-audit";
+import { readAuditResponse } from "@/lib/quote-audit-client";
+import { formatAuditForClipboard } from "@/lib/quote-audit-copy";
 
 const SAMPLE_QUOTE =
   "9.2 kW DC Solar Proposal (22x 415W panels + microinverters). Total financed contract price: $38,600 at 3.99% APR for 25 years. Cash option: $28,500. Estimated Year 1 production: 16,400 kWh/yr. Sales summary deducts a 30% Federal Solar Tax Credit ($11,580) to show 'net cost $27,020'.";
-
-const MAX_UPLOAD_BYTES = 3_100_000;
 
 const SOURCE_LABELS: Record<SolarQuoteAuditResult["source"], string> = {
   "vision-audit": "Image Audit",
@@ -29,59 +36,73 @@ export function SolarQuoteAuditWidget({
   const [overrideStateCode, setOverrideStateCode] = useState<string | null>(null);
   const stateCode = overrideStateCode ?? defaultStateCode;
   const [quoteText, setQuoteText] = useState("");
-  const [imageBase64, setImageBase64] = useState<string | null>(null);
-  const [imageMediaType, setImageMediaType] = useState<string | null>(null);
+  const [image, setImage] = useState<CompressedImage | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SolarQuoteAuditResult | null>(null);
   const [applied, setApplied] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [manualCopyText, setManualCopyText] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fileRequest = useRef(0);
+  const copyReset = useRef<number | undefined>(undefined);
 
+  useEffect(
+    () => () => {
+      fileRequest.current += 1;
+      window.clearTimeout(copyReset.current);
+    },
+    [],
+  );
 
-  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+  function clearImage() {
+    fileRequest.current += 1;
+    setPreparing(false);
+    setImage(null);
+    setFileName(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     setError(null);
     const file = e.target.files?.[0];
     if (!file) {
-      setImageBase64(null);
-      setImageMediaType(null);
-      setFileName(null);
+      clearImage();
       return;
     }
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      setImageBase64(null);
-      setImageMediaType(null);
-      setFileName(null);
-      e.target.value = "";
-      setError("Please upload a JPEG, PNG, or WebP screenshot of your solar quote or electric bill.");
-      return;
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setImageBase64(null);
-      setImageMediaType(null);
-      setFileName(null);
-      e.target.value = "";
-      setError("Image is over 3.1 MB. Crop to the pricing table or compress before uploading.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === "string" ? reader.result : "";
-      const commaIdx = dataUrl.indexOf(",");
-      if (commaIdx === -1) return;
-      setImageBase64(dataUrl.slice(commaIdx + 1));
-      setImageMediaType(file.type);
+    const token = ++fileRequest.current;
+    setImage(null);
+    setFileName(null);
+    setPreparing(true);
+    try {
+      const prepared = await compressImageForUpload(file);
+      if (fileRequest.current !== token) return;
+      setImage(prepared);
       setFileName(file.name);
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      if (fileRequest.current !== token) return;
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      setError(
+        err instanceof ImageCompressError
+          ? err.message
+          : "We couldn't read that image on this device. Try a screenshot of the pricing page, or paste the quote details as text.",
+      );
+    } finally {
+      if (fileRequest.current === token) setPreparing(false);
+    }
   }
 
   async function runAudit() {
-    if (!quoteText.trim() && !imageBase64) {
+    if (preparing) return;
+    if (!quoteText.trim() && !image) {
       setError("Paste your installer quote details or attach a proposal screenshot first.");
       return;
     }
     setLoading(true);
     setError(null);
+    trackEvent("ai_submit", { tool: "quote-audit", mode: image ? "photo" : "text" });
     try {
       const res = await fetch("/api/ai/solar-quote-audit", {
         method: "POST",
@@ -89,37 +110,56 @@ export function SolarQuoteAuditWidget({
         body: JSON.stringify({
           stateCode,
           quoteText,
-          ...(imageBase64 && imageMediaType ? { imageBase64, imageMediaType } : {}),
+          ...(image ? { imageBase64: image.base64, imageMediaType: image.mediaType } : {}),
         }),
       });
-      const contentType = res.headers.get("content-type") ?? "";
-      const isJson = contentType.includes("application/json");
-      const json = isJson
-        ? ((await res.json()) as SolarQuoteAuditResult & { error?: string })
-        : null;
-      if (!res.ok || !json) {
-        if (res.status === 413) {
-          setError("Image payload exceeds the 3.1 MB limit. Crop or compress your screenshot and try again.");
-        } else {
-          setError(json?.error || "Unable to audit quote right now. Please try again.");
-        }
+      const response = await readAuditResponse(res);
+      if (!response.ok) {
+        trackEvent("ai_result", { tool: "quote-audit", outcome: "error", status: statusBucket(response.status) });
+        setError(response.message);
         return;
       }
-      setResult(json);
+      trackEvent("ai_result", {
+        tool: "quote-audit",
+        outcome: response.outcome,
+        status: statusBucket(response.status),
+      });
+      setResult(response.audit);
       setApplied(false);
-      saveAuditedQuoteSnapshot(json);
-      onAuditComplete?.(json);
+      setCopied(false);
+      setManualCopyText(null);
+      saveAuditedQuoteSnapshot(response.audit);
+      onAuditComplete?.(response.audit);
     } catch {
-      setError("Network error while auditing quote. Please try again.");
+      trackEvent("ai_result", { tool: "quote-audit", outcome: "error", status: statusBucket(null) });
+      setError("Network error while auditing the quote. Check your connection and try again.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleCopyAudit() {
+    if (!result) return;
+    const text = formatAuditForClipboard(result);
+    trackEvent("result_action", { tool: "quote-audit", action: "copy" });
+    window.clearTimeout(copyReset.current);
+    try {
+      await navigator.clipboard.writeText(text);
+      setManualCopyText(null);
+      setCopied(true);
+      copyReset.current = window.setTimeout(() => setCopied(false), 2400);
+    } catch {
+      // Clipboard access can be blocked (permissions, insecure context): offer the text to copy by hand.
+      setCopied(false);
+      setManualCopyText(text);
     }
   }
 
   return (
     <section
       id="quote-audit"
-      className="no-print mt-12 vp-card p-5 sm:p-7"
+      tabIndex={-1}
+      className="no-print mt-12 scroll-mt-24 vp-card p-5 outline-none sm:p-7"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -131,7 +171,7 @@ export function SolarQuoteAuditWidget({
             Audit Your Solar Proposal or Utility Bill for Hidden Dealer Fees
           </h2>
           <p className="mt-1 text-sm text-[#47505e]">
-            Paste an installer quote or upload a proposal screenshot. We benchmark $/W against your
+            Paste an installer quote or upload a photo or screenshot of the proposal. We benchmark $/W against your
             state cash rate, detect hidden 15–35% loan dealer fees, flag expired 2025 federal tax
             credit pitches, and generate 4 negotiation questions.
           </p>
@@ -169,7 +209,7 @@ export function SolarQuoteAuditWidget({
 
         <div className="md:col-span-2">
           <label htmlFor="audit-file" className="vp-label">
-            Optional Proposal / Utility Bill Image (JPEG, PNG, WebP ≤ 3.1 MB)
+            Optional Proposal / Utility Bill Photo (JPEG, PNG, or WebP)
           </label>
           <div className="mt-1.5 flex flex-wrap items-center gap-3">
             <label
@@ -177,11 +217,19 @@ export function SolarQuoteAuditWidget({
               className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#c7beab] bg-[#f7f5f0] px-4 py-2 text-sm font-medium text-[#14181f] hover:border-[#d97706]"
             >
               <FileUp className="h-4 w-4 text-[#b45309]" />
-              <span>{fileName ? `Attached: ${fileName}` : "Upload Quote Screenshot or Electric Bill"}</span>
+              <span className="min-w-0 break-all">
+                {preparing
+                  ? "Resizing photo…"
+                  : fileName
+                    ? `Attached: ${fileName}`
+                    : "Upload Quote Photo or Electric Bill"}
+              </span>
               <input
+                ref={fileInputRef}
                 id="audit-file"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
+                aria-describedby="audit-file-help"
                 onChange={handleFileChange}
                 className="sr-only"
               />
@@ -189,17 +237,21 @@ export function SolarQuoteAuditWidget({
             {fileName && (
               <button
                 type="button"
-                onClick={() => {
-                  setImageBase64(null);
-                  setImageMediaType(null);
-                  setFileName(null);
-                }}
+                onClick={clearImage}
                 className="min-h-[44px] px-2 text-xs font-semibold text-[#b91c1c] underline"
               >
                 Remove image
               </button>
             )}
           </div>
+          <p aria-live="polite" data-testid="audit-file-status" className="mt-1.5 min-h-[1rem] text-xs font-medium text-[#0f766e]">
+            {image ? describeCompression(image) : ""}
+          </p>
+          <p id="audit-file-help" className="mt-1 text-xs leading-relaxed text-[#47505e]">
+            Have a PDF solar proposal? Screenshot the pricing page and upload it here. Photos are
+            read once to audit your quote and are not stored. Large phone photos are resized on your
+            device before they are sent.
+          </p>
         </div>
       </div>
 
@@ -225,11 +277,11 @@ export function SolarQuoteAuditWidget({
         <button
           type="button"
           onClick={runAudit}
-          disabled={loading}
+          disabled={loading || preparing}
           className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#14181f] px-5 py-2.5 text-sm font-semibold text-white shadow-[inset_0_-2px_0_#d97706] transition-colors hover:bg-[#272f3d] disabled:opacity-60 sm:w-auto"
         >
           <Sparkles className="h-4 w-4 text-[#f59e0b]" />
-          {loading ? "Auditing Quote..." : "Run Forensic Quote Audit"}
+          {loading ? "Auditing Quote..." : preparing ? "Resizing Photo..." : "Run Forensic Quote Audit"}
         </button>
       </div>
 
@@ -252,20 +304,46 @@ export function SolarQuoteAuditWidget({
               )}
               <h3 className="font-display text-lg font-bold text-[#14181f]">{result.verdictHeadline}</h3>
             </div>
-            <span className="rounded-md bg-white px-2.5 py-1 font-mono text-[11px] uppercase text-[#47505e] border border-[#dfd9cc]">
-              {SOURCE_LABELS[result.source] ?? "Quote Audit"}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md bg-white px-2.5 py-1 font-mono text-[11px] uppercase text-[#47505e] border border-[#dfd9cc]">
+                {SOURCE_LABELS[result.source] ?? "Quote Audit"}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyAudit}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#14181f] bg-white px-3.5 text-xs font-semibold text-[#14181f] transition-colors hover:bg-[#14181f] hover:text-white"
+              >
+                {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                <span aria-live="polite">{copied ? "Audit copied" : "Copy audit"}</span>
+              </button>
+            </div>
           </div>
+
+          {manualCopyText !== null && (
+            <div className="mt-3 rounded-lg border border-[#dfd9cc] bg-white p-3">
+              <label htmlFor="audit-copy-manual" className="text-xs font-semibold text-[#14181f]">
+                Copying is blocked in this browser. Select the text below and copy it manually.
+              </label>
+              <textarea
+                id="audit-copy-manual"
+                readOnly
+                rows={8}
+                value={manualCopyText}
+                onFocus={(e) => e.currentTarget.select()}
+                className="mt-2 w-full rounded border border-[#dfd9cc] bg-[#f7f5f0] p-2 font-mono text-xs text-[#14181f]"
+              />
+            </div>
+          )}
 
           <p className="mt-2 text-sm leading-relaxed text-[#2c333d]">{result.summary}</p>
 
           {onApplyAudit && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#f3d199] bg-[#fffbeb] p-3.5">
-              <div className="text-xs leading-relaxed text-[#78350f]">
+              <div className="min-w-0 text-xs leading-relaxed text-[#78350f]">
                 <strong className="font-semibold text-[#14181f]">Apply to 25-Year Payback Model:</strong>{" "}
                 Loads{" "}
                 {result.extracted.systemSizeKw !== null ? `${result.extracted.systemSizeKw} kW DC, ` : ""}
-                {result.extracted.pricePerWattUsd !== null ? `${result.extracted.pricePerWattUsd.toFixed(2)}/W, ` : ""}
+                {result.extracted.pricePerWattUsd !== null ? `$${result.extracted.pricePerWattUsd.toFixed(2)}/W, ` : ""}
                 {result.extracted.estimatedDealerFeePct !== null
                   ? `${result.extracted.estimatedDealerFeePct}% dealer fee`
                   : "extracted quote terms"}{" "}
@@ -275,10 +353,11 @@ export function SolarQuoteAuditWidget({
                 type="button"
                 onClick={() => {
                   onApplyAudit(result);
+                  trackEvent("ai_apply", { tool: "quote-audit" });
                   setApplied(true);
                   window.setTimeout(() => setApplied(false), 3000);
                 }}
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#b45309] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#92400e]"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#b45309] px-4 py-2 text-center text-xs font-semibold text-white transition-colors hover:bg-[#92400e] sm:w-auto sm:shrink-0"
               >
                 {applied ? (
                   <>

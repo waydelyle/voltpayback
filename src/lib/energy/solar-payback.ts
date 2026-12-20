@@ -120,6 +120,11 @@ function roundTo(val: number, decimals = 2): number {
   return Math.round(val * f) / f;
 }
 
+/** Share of annual usage the array is sized to cover: 95% under near-retail export credit, 85% under net billing. */
+export function solarOffsetTarget(exportCreditRatio: number): number {
+  return exportCreditRatio >= 0.85 ? 0.95 : 0.85;
+}
+
 export function buildDefaultSolarInput(stateCode = "CA"): SolarPaybackInput {
   const state = getStateBenchmark(stateCode);
   return {
@@ -191,7 +196,7 @@ export function calculateSolarPayback(rawInput: SolarPaybackInput): SolarPayback
   const yieldPerKwYear1 = state.peakSunHours * 365 * NREL_PERFORMANCE_RATIO * roofMult;
 
   // Target 95% offset in full-retail NEM states, 85% in low-export net-billing states to avoid under-compensated exports.
-  const targetOffset = state.exportCreditRatio >= 0.85 ? 0.95 : 0.85;
+  const targetOffset = solarOffsetTarget(state.exportCreditRatio);
   const rawSystemKw = (annualUsageKwh * targetOffset) / yieldPerKwYear1;
   const sizedSystemKw =
     rawInput.systemSizeKwOverride !== undefined && Number.isFinite(rawInput.systemSizeKwOverride)

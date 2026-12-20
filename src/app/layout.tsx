@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { Analytics } from "@vercel/analytics/next";
 import { JetBrains_Mono, Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
+import { SiteAnalytics } from "@/components/SiteAnalytics";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { TelemetryStrip } from "@/components/TelemetryStrip";
@@ -63,7 +63,7 @@ export default function RootLayout({
         <main id="main-content" className="flex-1">{children}</main>
         <SiteFooter />
         {/* The insights script only exists on Vercel; elsewhere it 404s and logs a console error. */}
-        {process.env.VERCEL ? <Analytics /> : null}
+        {process.env.VERCEL ? <SiteAnalytics /> : null}
       </body>
     </html>
   );

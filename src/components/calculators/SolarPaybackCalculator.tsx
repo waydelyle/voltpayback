@@ -2,14 +2,16 @@
 
 import { useScenarioLink } from "./useScenarioLink";
 
-import { AlertTriangle, ArrowRight, BatteryCharging, Check, Copy, Info, Printer, Share2, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowRight, BatteryCharging, Check, Copy, Info, Printer, Share2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SolarCashFlowChart } from "@/components/charts/SolarCashFlowChart";
+import { JumpLink } from "@/components/JumpLink";
 import { LocalInstallerFinder } from "@/components/LocalInstallerFinder";
 import { ProvenanceChip } from "@/components/ProvenanceChip";
 import { SolarQuoteAuditWidget } from "@/components/SolarQuoteAuditWidget";
 import { rangeStyle } from "@/components/ui/range";
 import { useWebMcpTools } from "@/hooks/useWebMcpTools";
+import { trackEvent } from "@/lib/analytics";
 import { DEFAULT_BACKUP_LOADS, deriveStateTouRates } from "@/lib/energy/battery-backup";
 import { ALL_STATES, FEED_METADATA, getStateBenchmark } from "@/lib/energy/benchmarks";
 import {
@@ -18,6 +20,7 @@ import {
   buildDefaultSolarInput,
   calculateSolarPayback,
   DEFAULT_BATTERY_ADDON_USD,
+  PANEL_WATTAGE,
   parseSolarInputFromParams,
   ROOF_FACTORS,
   serializeSolarInputToParams,
@@ -26,6 +29,7 @@ import {
   type RoofCondition,
   type SolarPaybackInput,
 } from "@/lib/energy/solar-payback";
+import { formatPanelCount, formatPaybackYears, formatSignedUsd } from "@/lib/energy/solar-result-format";
 import {
   clearHandoffHash,
   clearVpJob,
@@ -55,12 +59,19 @@ export function SolarPaybackCalculator() {
   const [savedBattery, setSavedBattery] = useState<SavedBatterySnapshot | null>(null);
   const [savedAudit, setSavedAudit] = useState<SavedAuditedQuote | null>(null);
   const userEditedRef = useRef(false);
+  const engagedRef = useRef(false);
   const studioTopRef = useRef<HTMLDivElement | null>(null);
+  const kpiGridRef = useRef<HTMLDivElement | null>(null);
+  const [kpisInView, setKpisInView] = useState(false);
 
   const result = useMemo(() => calculateSolarPayback(input), [input]);
 
   function updateInput(updater: (prev: SolarPaybackInput) => SolarPaybackInput) {
     userEditedRef.current = true;
+    if (!engagedRef.current) {
+      engagedRef.current = true;
+      trackEvent("calc_engaged", { tool: "solar-payback" });
+    }
     setInput(updater);
   }
 
@@ -199,13 +210,20 @@ export function SolarPaybackCalculator() {
       syncFromUrlOrJob();
       stampPrintDate();
     }, 0);
+    // A fragment without "=" is an on-page anchor (#quote-audit), not a cross-tool handoff:
+    // re-reading the URL for it would overwrite inputs the visitor has already changed.
+    const syncOnHashChange = () => {
+      const hash = window.location.hash.replace(/^#/, "");
+      if (hash && !hash.includes("=")) return;
+      syncFromUrlOrJob();
+    };
     window.addEventListener("popstate", syncFromUrlOrJob);
-    window.addEventListener("hashchange", syncFromUrlOrJob);
+    window.addEventListener("hashchange", syncOnHashChange);
     window.addEventListener("beforeprint", stampPrintDate);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("popstate", syncFromUrlOrJob);
-      window.removeEventListener("hashchange", syncFromUrlOrJob);
+      window.removeEventListener("hashchange", syncOnHashChange);
       window.removeEventListener("beforeprint", stampPrintDate);
     };
   }, []);
@@ -218,6 +236,17 @@ export function SolarPaybackCalculator() {
     }, 200);
     return () => window.clearTimeout(timer);
   }, [input, result]);
+
+  // The mobile result bar repeats the KPI strip, so it steps aside while the strip is on screen.
+  useEffect(() => {
+    const grid = kpiGridRef.current;
+    if (!grid || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setKpisInView(entry.isIntersecting), {
+      threshold: 0.4,
+    });
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, []);
 
   function handleStateChange(newCode: string) {
     const st = getStateBenchmark(newCode);
@@ -267,6 +296,7 @@ export function SolarPaybackCalculator() {
   async function handleCopyShareUrl() {
     const params = serializeSolarInputToParams(input);
     const url = `${window.location.origin}/?${params.toString()}`;
+    trackEvent("result_action", { tool: "solar-payback", action: "share" });
     await copyScenario(url);
   }
 
@@ -406,6 +436,7 @@ export function SolarPaybackCalculator() {
       </div>
 
       {/* Main Studio Workspace */}
+      <div>
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Controls Column */}
         <div className="no-print min-w-0 space-y-6 vp-card p-5 sm:p-6 lg:col-span-5 lg:self-start">
@@ -862,7 +893,11 @@ export function SolarPaybackCalculator() {
         </div>
 
         {/* Telemetry Results Column */}
-        <div className="min-w-0 space-y-5 lg:col-span-7 print:space-y-4">
+        <div
+          id="solar-results"
+          tabIndex={-1}
+          className="min-w-0 scroll-mt-24 space-y-5 outline-none lg:col-span-7 print:space-y-4"
+        >
           {/* Action Bar */}
           <div className="no-print flex flex-col gap-3 rounded-[10px] bg-[#14181f] p-3 pl-4 text-white shadow-[0_10px_24px_-16px_rgba(20,24,31,0.7)] sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3">
@@ -893,7 +928,10 @@ export function SolarPaybackCalculator() {
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => {
+                  trackEvent("result_action", { tool: "solar-payback", action: "print" });
+                  window.print();
+                }}
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#b45309] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#92400e] sm:flex-none"
               >
                 <Printer className="h-3.5 w-3.5" />
@@ -903,14 +941,14 @@ export function SolarPaybackCalculator() {
           </div>
 
           {/* Primary KPI Telemetry Grid */}
-          <div className="vp-kpi-grid grid-cols-2 lg:grid-cols-4 print:grid-cols-4">
+          <div ref={kpiGridRef} className="vp-kpi-grid grid-cols-2 lg:grid-cols-4 print:grid-cols-4">
             <div className="vp-card p-4">
               <div className="vp-kpi-label">System Size</div>
               <div className="vp-kpi-value text-[#14181f]">
                 {result.recommendedSystemKw} kW
               </div>
               <div className="vp-kpi-sub">
-                {result.panelCount} × 410W · {result.targetOffsetPct}% offset
+                {formatPanelCount(result.panelCount)} × {PANEL_WATTAGE} W · {result.targetOffsetPct}% offset
               </div>
             </div>
 
@@ -943,11 +981,7 @@ export function SolarPaybackCalculator() {
             <div className="vp-card p-4">
               <div className="vp-kpi-label">Payback Period</div>
               <div className="vp-kpi-value text-[#b45309]">
-                {result.paybackYears === null
-                  ? "> 25 yrs"
-                  : result.paybackYears === 0
-                    ? "Month 1"
-                    : `${result.paybackYears.toFixed(1)} yrs`}
+                {formatPaybackYears(result.paybackYears)}
               </div>
               <div className="vp-kpi-sub">
                 Simple LCOE: {result.solarLcoeCentsKwh}¢/kWh
@@ -969,6 +1003,25 @@ export function SolarPaybackCalculator() {
               </div>
             </div>
           </div>
+
+          {/* Panel count readout */}
+          <p
+            data-testid="panel-count"
+            className="no-print rounded-[10px] border border-[#dfd9cc] bg-white px-4 py-3 text-sm leading-relaxed text-[#2c333d]"
+          >
+            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#0f766e]">
+              How many panels
+            </span>
+            <span className="mt-1 block">
+              <strong className="font-mono-num font-bold text-[#14181f]">
+                {formatPanelCount(result.panelCount)}
+              </strong>{" "}
+              at {PANEL_WATTAGE} W each for a {result.recommendedSystemKw} kW system, producing about{" "}
+              {result.year1ProductionKwh.toLocaleString("en-US")} kWh in year 1 against{" "}
+              {result.annualUsageKwh.toLocaleString("en-US")} kWh/yr of use. Higher-wattage panels need
+              fewer modules for the same kW.
+            </span>
+          </p>
 
           {/* Dealer Fee Trap Warning Banner */}
           {result.dealerFeeWarning && (
@@ -1283,6 +1336,46 @@ export function SolarPaybackCalculator() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Mobile sticky result bar: live payback, 25-year net and panel count while editing inputs */}
+      <JumpLink
+        targetId="solar-results"
+        data-testid="mobile-result-bar"
+        aria-label={`Jump to full results. Payback ${formatPaybackYears(result.paybackYears)}, 25-year net savings ${formatSignedUsd(result.netSavings25YrUsd)}, ${formatPanelCount(result.panelCount)}.`}
+        aria-hidden={kpisInView ? true : undefined}
+        tabIndex={kpisInView ? -1 : undefined}
+        className={`no-print sticky bottom-3 z-30 mt-4 flex min-h-[56px] items-center gap-3 rounded-xl border border-[#374151] bg-[#14181f] px-3.5 py-2 text-white shadow-[0_12px_28px_-12px_rgba(20,24,31,0.85)] transition-opacity duration-200 lg:hidden ${
+          kpisInView ? "pointer-events-none opacity-0" : "opacity-100"
+        }`}
+      >
+        <span className="grid min-w-0 flex-1 grid-cols-[1fr_1.25fr_0.8fr] gap-x-3">
+          <span className="min-w-0">
+            <span className="block font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#a8b0bc]">Payback</span>
+            <span data-testid="bar-payback" className="block truncate font-mono-num text-[15px] font-bold text-[#f59e0b]">
+              {formatPaybackYears(result.paybackYears)}
+            </span>
+          </span>
+          <span className="min-w-0">
+            <span className="block font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#a8b0bc]">25-yr net</span>
+            <span
+              data-testid="bar-net"
+              className={`block truncate font-mono-num text-[15px] font-bold ${
+                result.netSavings25YrUsd >= 0 ? "text-[#34d399]" : "text-[#fca5a5]"
+              }`}
+            >
+              {formatSignedUsd(result.netSavings25YrUsd)}
+            </span>
+          </span>
+          <span className="min-w-0">
+            <span className="block font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#a8b0bc]">Panels</span>
+            <span data-testid="bar-panels" className="block truncate font-mono-num text-[15px] font-bold text-white">
+              {result.panelCount}
+            </span>
+          </span>
+        </span>
+        <ArrowDown className="h-4 w-4 shrink-0 text-[#f59e0b]" aria-hidden="true" />
+      </JumpLink>
       </div>
 
       {/* Inline Forensic AI Solar Quote Audit */}
