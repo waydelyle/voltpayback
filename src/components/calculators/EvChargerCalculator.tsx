@@ -2,6 +2,7 @@
 
 import { ArrowRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { EvChargerComparisonChart } from "@/components/charts/EvChargerComparisonChart";
 import { LocalInstallerFinder } from "@/components/LocalInstallerFinder";
 import { ProvenanceChip } from "@/components/ProvenanceChip";
 import { clearVpJob, handoffHref, readVpJob, saveHomeState } from "@/lib/job";
@@ -330,6 +331,8 @@ export function EvChargerCalculator() {
               </div>
             </div>
           </div>
+
+          <EvChargerComparisonChart result={result} continuousAmps={CIRCUIT_TIERS[circuitTier].continuousAmps} />
 
           {/* Itemized Estimate */}
           <div className="vp-card p-5">
