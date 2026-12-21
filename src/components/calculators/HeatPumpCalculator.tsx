@@ -2,6 +2,7 @@
 
 import { ArrowRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { HeatPumpPaybackChart } from "@/components/charts/HeatPumpPaybackChart";
 import { LocalInstallerFinder } from "@/components/LocalInstallerFinder";
 import { ProvenanceChip } from "@/components/ProvenanceChip";
 import { clearVpJob, handoffHref, readVpJob, saveHomeState } from "@/lib/job";
@@ -288,6 +289,8 @@ export function HeatPumpCalculator() {
               <div className="vp-kpi-sub">${result.costPerMmbtuUsd.propane.toFixed(2)} / MMBtu</div>
             </div>
           </div>
+
+          <HeatPumpPaybackChart result={result} />
 
           {/* Visual Bar Comparison */}
           <div className="vp-card p-5">

@@ -4,6 +4,7 @@ import { useScenarioLink } from "./useScenarioLink";
 
 import { ArrowRight, Check, Printer, Share2, Sun } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BatteryBackupVisual } from "@/components/charts/BatteryBackupVisual";
 import { TouLoadShiftChart } from "@/components/charts/TouLoadShiftChart";
 import { LocalInstallerFinder } from "@/components/LocalInstallerFinder";
 import { ProvenanceChip } from "@/components/ProvenanceChip";
@@ -616,6 +617,8 @@ export function BatteryBackupCalculator() {
               </div>
             </div>
           </div>
+
+          <BatteryBackupVisual result={result} usableDodPct={90} roundTripEfficiencyPct={90} />
 
           <TouLoadShiftChart profile={result.touHourlyProfile} />
 
