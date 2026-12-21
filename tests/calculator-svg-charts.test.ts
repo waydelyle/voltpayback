@@ -12,6 +12,8 @@ import {
   computeBatteryStackGeometry,
   computeLoadAllocation,
   fmtAutonomy,
+  GAUGE_MARKER_DROP,
+  GAUGE_MARKER_RISE,
   shortLoadLabel,
   type BatteryStackInput,
 } from "@/components/charts/battery-backup-geometry";
@@ -42,6 +44,7 @@ import {
   heatPumpChartInputFromResult,
   HP_CHART_HORIZON_YEARS,
   HP_ENERGY_ESCALATION,
+  MARKER_RING_HALF,
   type HeatPumpBaseline,
   type HeatPumpPaybackChartInput,
 } from "@/components/charts/heat-pump-payback-geometry";
@@ -52,8 +55,10 @@ import {
   fmtUsdAxis,
   fmtUsdCompact,
   labelBox,
+  labelLineBox,
   layoutBarGroups,
   niceStep,
+  type Obstacle,
   type SvgLabel,
 } from "@/components/charts/svg-labels";
 import { calculateBatterySizing, DEFAULT_BACKUP_LOADS, type BatterySizingInput } from "@/lib/energy/battery-backup";
@@ -100,6 +105,25 @@ function expectNoLabelOverlap(labels: SvgLabel[], where: Where) {
   }
 }
 
+/**
+ * No label's full line box touches a non-text mark (marker ring, pointer, limit tick), and every such
+ * mark is itself inside the viewBox. Text-vs-text checks alone cannot see this class of collision.
+ */
+function expectLabelsClearOfObstacles(labels: SvgLabel[], obstacles: Obstacle[], width: number, height: number, where: Where) {
+  for (const obstacle of obstacles) {
+    must([obstacle.left, obstacle.right, obstacle.top, obstacle.bottom].every(Number.isFinite), where, `non-finite obstacle ${obstacle.id}`);
+    must(obstacle.top >= -EPS && obstacle.bottom <= height + EPS, where, `obstacle ${obstacle.id} clipped on Y`);
+    must(obstacle.right > 0 && obstacle.left < width, where, `obstacle ${obstacle.id} outside the frame`);
+    for (const label of labels) {
+      must(
+        !boxesOverlap(labelLineBox(label), obstacle),
+        where,
+        `"${label.text}" (${label.id}) line box ${JSON.stringify(labelLineBox(label))} touches ${obstacle.id} ${JSON.stringify(obstacle)}`,
+      );
+    }
+  }
+}
+
 function expectUniqueIds(labels: SvgLabel[], where: Where) {
   must(new Set(labels.map((l) => l.id)).size === labels.length, where, "duplicate label ids");
 }
@@ -119,6 +143,11 @@ describe("shared SVG label + bar layout primitives", () => {
     expect(start.bottom).toBeGreaterThan(50);
     expect(boxesOverlap(start, end)).toBe(false);
     expect(boxesOverlap(start, middle)).toBe(true);
+    // The line box (what getBBox reports) is taller than the ink box on both sides, same width
+    const line = labelLineBox({ ...base, x: 100, anchor: "start" });
+    expect(line.top).toBeLessThan(start.top);
+    expect(line.bottom).toBeGreaterThan(start.bottom);
+    expect([line.left, line.right]).toEqual([start.left, start.right]);
   });
 
   it("clamps an anchor so the label stays inside its lane", () => {
@@ -384,7 +413,11 @@ describe("HeatPumpPaybackChart geometry", () => {
     expect(b.status).toBe("crossover");
     expect(b.year as number).toBeGreaterThan(a.year as number);
     const g = computeHeatPumpPaybackGeometry(heatPumpChartInputFromResult(noRebate, "propane"), 15, false);
-    expect(g.labels.find((l) => l.id === "net-install")?.text).toBe("Net install $14.5k");
+    // The day-0 outlay is a dot on the heat-pump curve's start (its dollar value lives in the HTML legend)
+    expect(g.startPoint).toEqual({ x: g.plot.left, y: g.yOf(14_500) });
+    expect(g.labels.some((l) => l.id === "net-install")).toBe(false);
+    const freeInstall = computeHeatPumpPaybackGeometry({ netUpgradeCostUsd: 0, annualHeatPumpUsd: 900, annualBaselineUsd: 2400, baseline: "nat-gas" }, 15, false);
+    expect(freeInstall.startPoint).toBeNull();
     expect(g.labels.find((l) => l.id === "badge")?.text).toBe(`BREAK-EVEN · YR ${(b.year as number).toFixed(1)}`);
 
     // Degenerate series never throws
@@ -417,6 +450,10 @@ describe("HeatPumpPaybackChart geometry", () => {
           expectLabelsContained(g.labels, g.width, g.height, where);
           expectNoLabelOverlap(g.labels, where);
           expectUniqueIds(g.labels, where);
+          expectLabelsClearOfObstacles(g.labels, g.obstacles, g.width, g.height, where);
+          must(g.obstacles.length === (g.marker ? 1 : 0), where, "break-even ring obstacle missing");
+          must((g.startPoint !== null) === g.series[0].heatPumpUsd > 0, where, "start point iff there is a net install");
+          if (g.startPoint) must(g.startPoint.x === g.plot.left && g.startPoint.y >= g.plot.top - EPS && g.startPoint.y <= g.plot.bottom + EPS, where, "start point off the plot edge");
           must(!/NaN|Infinity/.test(g.heatPumpPath + g.baselinePath + g.gapAreaPath), where, "non-finite path");
           must(g.selected.year >= 0 && g.selected.year <= HP_CHART_HORIZON_YEARS, where, "selected year out of range");
           must([g.selected.x, g.selected.heatPumpY, g.selected.baselineY, g.splitX, g.yMax].every(Number.isFinite), where, "non-finite crosshair");
@@ -448,39 +485,38 @@ describe("HeatPumpPaybackChart geometry", () => {
     expect(checked).toBeGreaterThan(2500);
   });
 
-  it("parks the net-install label clear of the heat-pump curve instead of on top of it", () => {
-    let below = 0;
-    let above = 0;
-    for (const input of hpSweep()) {
-      const result = calculateHeatPumpComparison(input);
-      for (const baseline of ["nat-gas", "propane"] as HeatPumpBaseline[]) {
-        for (const compact of [true, false]) {
-          const g = computeHeatPumpPaybackGeometry(heatPumpChartInputFromResult(result, baseline), 15, compact);
-          const label = g.labels.find((l) => l.id === "net-install");
-          must((label !== undefined) === result.netUpgradeCostUsd > 0, () => JSON.stringify(input), "label present iff there is a net install");
-          if (!label) continue;
-          const box = labelBox(label);
-          const plotW = g.plot.right - g.plot.left;
-          const lineY = (x: number, pick: "heatPumpUsd" | "baselineUsd") => {
-            const year = Math.min(15, Math.max(0, ((x - g.plot.left) / plotW) * 15));
-            const i = Math.min(14, Math.floor(year));
-            return g.yOf(g.series[i][pick] + (g.series[i + 1][pick] - g.series[i][pick]) * (year - i));
-          };
-          // Sample the heat-pump line across the label's width: it must pass wholly above or wholly below the box
-          const samples = Array.from({ length: 21 }, (_, k) => lineY(box.left + ((box.right - box.left) * k) / 20, "heatPumpUsd"));
-          const lineBelowBox = samples.every((y) => y >= box.bottom);
-          const lineAboveBox = samples.every((y) => y <= box.top);
-          const pinned = box.top <= g.plot.top + 2 + EPS || box.bottom >= g.plot.bottom - 3 - EPS;
-          // Only a label pinned against the plot frame (a curve hugging the top or bottom edge) may touch the line
-          must(lineBelowBox || lineAboveBox || pinned, () => `${baseline} compact=${compact} ${JSON.stringify(input)}`, "heat-pump line crosses the net-install label");
-          if (lineAboveBox) below += 1;
-          if (lineBelowBox) above += 1;
-        }
+  it("keeps the break-even ring clear of every label, even when the curves cross in a corner of the plot", () => {
+    const fifteen = buildCumulativeCostSeries({ netUpgradeCostUsd: 0, annualHeatPumpUsd: 0, annualBaselineUsd: 1000 })[15].baselineUsd;
+    const corners: Array<{ name: string; input: HeatPumpPaybackChartInput }> = [
+      // Crossing at year ~0, cost ~$0: ring hugs the bottom-left corner, next to "$0" and "Yr 0"
+      { name: "bottom-left", input: { netUpgradeCostUsd: 1, annualHeatPumpUsd: 0, annualBaselineUsd: 90_000, baseline: "nat-gas" } },
+      // Crossing exactly at year 15 at the top of the axis: ring sits beside both year-15 end labels
+      { name: "top-right", input: { netUpgradeCostUsd: fifteen, annualHeatPumpUsd: 0, annualBaselineUsd: 1000, baseline: "propane" } },
+      // Crossing late on a nearly flat pair of curves along the x-axis: ring over the year tick row
+      { name: "bottom-right", input: { netUpgradeCostUsd: 14, annualHeatPumpUsd: 0, annualBaselineUsd: 1, baseline: "nat-gas" } },
+      // Crossing at year ~0 with a huge net install relative to nothing: top-left
+      { name: "left edge", input: { netUpgradeCostUsd: 500, annualHeatPumpUsd: 1, annualBaselineUsd: 9e6, baseline: "nat-gas" } },
+    ];
+    for (const compact of [true, false]) {
+      for (const { name, input } of corners) {
+        const g = computeHeatPumpPaybackGeometry(input, 15, compact);
+        const where = `${name} compact=${compact}`;
+        expect(g.breakEven.status, where).toBe("crossover");
+        expect(g.obstacles, where).toHaveLength(1);
+        const ring = g.obstacles[0];
+        expect(ring.right - ring.left, where).toBeCloseTo(MARKER_RING_HALF * 2, 9);
+        expect((ring.left + ring.right) / 2, where).toBeCloseTo((g.marker as { x: number }).x, 9);
+        expectLabelsClearOfObstacles(g.labels, g.obstacles, g.width, g.height, where);
+        expectNoLabelOverlap(g.labels, where);
+        expectLabelsContained(g.labels, g.width, g.height, where);
       }
     }
-    // Both placements are really used across the sweep
-    expect(below).toBeGreaterThan(0);
-    expect(above).toBeGreaterThan(0);
+    // The four corners really are reached
+    const at = (name: string) => computeHeatPumpPaybackGeometry(corners.find((c) => c.name === name)!.input, 15, false);
+    expect(at("bottom-left").marker!.x - at("bottom-left").plot.left).toBeLessThan(1);
+    expect(at("bottom-left").plot.bottom - at("bottom-left").marker!.y).toBeLessThan(1);
+    expect(at("top-right").plot.right - at("top-right").marker!.x).toBeLessThan(1);
+    expect(at("bottom-right").plot.bottom - at("bottom-right").marker!.y).toBeLessThan(40);
   });
 
   it("splits the engine's CO₂ saving into heat-pump and propane sides without changing it", () => {
@@ -610,10 +646,17 @@ describe("EvChargerComparisonChart geometry", () => {
 
   it("flags overnight feasibility at the window boundary and degrades cleanly on zero input", () => {
     expect(fitsOvernight(OVERNIGHT_WINDOW_HOURS)).toBe(true);
-    expect(fitsOvernight(OVERNIGHT_WINDOW_HOURS + 0.01)).toBe(false);
+    // Judged on the printed 0.1 h figure: 10.04 h prints "10.0 h" and fits; 10.06 h prints "10.1 h" and does not
+    expect(fitsOvernight(OVERNIGHT_WINDOW_HOURS + 0.04)).toBe(true);
+    expect(fitsOvernight(OVERNIGHT_WINDOW_HOURS + 0.06)).toBe(false);
+    expect(chargeTimeLabel(10.04)).toBe("10.0 h · overnight");
+    expect(chargeTimeLabel(10.06)).toBe("10.1 h · 2 nights");
+    expect(chargeTimeLabel(20.04)).toBe("20.0 h · 2 nights");
+    expect(chargeTimeLabel(20.06)).toBe("20.1 h · 3 nights");
     expect(nightsNeeded(0)).toBe(1);
     expect(nightsNeeded(10)).toBe(1);
-    expect(nightsNeeded(10.01)).toBe(2);
+    expect(nightsNeeded(10.04)).toBe(1);
+    expect(nightsNeeded(10.06)).toBe(2);
     expect(nightsNeeded(20)).toBe(2);
     expect(nightsNeeded(85.7)).toBe(9);
     expect(chargeTimeLabel(0)).toBe("—");
@@ -652,6 +695,11 @@ describe("EvChargerComparisonChart geometry", () => {
         expectLabelsContained(g.labels, g.width, g.height, where);
         expectNoLabelOverlap(g.labels, where);
         expectUniqueIds(g.labels, where);
+        // The overnight pointer sits between its caption and the first group heading without touching either
+        expect(g.obstacles.map((o) => o.id), where).toEqual(["overnight-pointer"]);
+        expect((g.obstacles[0].left + g.obstacles[0].right) / 2, where).toBeCloseTo(g.overnight.x, 9);
+        expect(g.obstacles[0].top, where).toBe(g.overnight.tickTop);
+        expectLabelsClearOfObstacles(g.labels, g.obstacles, g.width, g.height, where);
         expect(g.layout.rows).toHaveLength(4);
         // Values sit in one right-aligned column that starts after the bar lane, so the limit line never crosses them
         const values = g.labels.filter((l) => l.id.endsWith("-value"));
@@ -672,8 +720,9 @@ describe("EvChargerComparisonChart geometry", () => {
         // A bar is washed past the limit exactly when its time does not fit overnight
         const hours = [g.times.daily.level1Hours, g.times.daily.level2Hours, g.times.refill.level1Hours, g.times.refill.level2Hours];
         g.layout.rows.forEach((row, i) => {
-          const washed = g.overflowRects.some((r) => r.id === `${row.id}-overflow`);
-          if (washed) expect(fitsOvernight(hours[i]), where).toBe(false);
+          const washed = g.overflowRects.find((r) => r.id === `${row.id}-overflow`);
+          expect(washed !== undefined, where).toBe(hours[i] > 0 && !fitsOvernight(hours[i]));
+          if (washed) expect(washed.width, where).toBeGreaterThan(0);
           expect(row.barEndX, where).toBeLessThanOrEqual(g.layout.barX + g.layout.barMaxWidth + EPS);
         });
       }
@@ -702,7 +751,7 @@ describe("EvChargerComparisonChart geometry", () => {
         expect(result.paybackMonths, where).toBe(1);
       } else if (result.paybackMonths > 180) {
         expect(timeline.status, where).toBe("beyond");
-        expect(timeline.markerMonth, where).toBe(180);
+        expect(timeline.markerMonth, where).toBeNull();
       } else {
         expect(timeline.status, where).toBe("within");
         expect(timeline.markerMonth, where).toBe(result.paybackMonths);
@@ -724,7 +773,16 @@ describe("EvChargerComparisonChart geometry", () => {
     expect(computeEvPaybackTimeline({ ...base, paybackMonths: 61 })).toMatchObject({ horizonMonths: 120, tickEveryMonths: 24 });
     expect(computeEvPaybackTimeline({ ...base, paybackMonths: 121 })).toMatchObject({ horizonMonths: 180, tickEveryMonths: 36 });
     expect(computeEvPaybackTimeline({ ...base, paybackMonths: 180 })).toMatchObject({ status: "within", markerMonth: 180 });
-    expect(computeEvPaybackTimeline({ ...base, paybackMonths: 181 })).toMatchObject({ status: "beyond", markerMonth: 180, badgeText: "NO PAYBACK WITHIN 15 YR" });
+    // Past 15 years there is no marker at all: a ring pinned at year 15 would read as "pays back in year 15"
+    expect(computeEvPaybackTimeline({ ...base, paybackMonths: 181 })).toMatchObject({ status: "beyond", markerMonth: null, badgeText: "NO PAYBACK WITHIN 15 YR" });
+    const beyond = computeEvCostGeometry({ ...base, paybackMonths: 181 }, false);
+    expect(beyond.track.markerX).toBeNull();
+    expect(beyond.badge.pointerX).toBeNull();
+    expect(beyond.obstacles).toEqual([]);
+    expect(beyond.track.recoverWidth).toBe(beyond.track.width);
+    // A non-finite install cost is "no payback", never "immediate"
+    expect(computeEvPaybackTimeline({ ...base, netInstallCostUsd: Number.NaN, paybackMonths: 12 }).status).toBe("none");
+    expect(computeEvPaybackTimeline({ ...base, netInstallCostUsd: Number.POSITIVE_INFINITY, paybackMonths: 12 }).status).toBe("none");
     expect(computeEvPaybackTimeline({ ...base, paybackMonths: 60_000 }).status).toBe("beyond");
     expect(computeEvPaybackTimeline({ ...base, netInstallCostUsd: 0, paybackMonths: 1 })).toMatchObject({ status: "immediate", markerMonth: 0 });
     expect(computeEvPaybackTimeline({ ...base, annualFuelSavingsUsd: -40, paybackMonths: null })).toMatchObject({ status: "none", markerMonth: null, badgeText: "NO FUEL SAVINGS · NO PAYBACK" });
@@ -736,6 +794,8 @@ describe("EvChargerComparisonChart geometry", () => {
     expect(g.track.markerX).toBeCloseTo(g.track.x + (24 / 60) * g.track.width, 9);
     expect(g.track.recoverWidth).toBeCloseTo((24 / 60) * g.track.width, 9);
     expect(g.badge.pointerX).not.toBeNull();
+    expect(g.obstacles.map((o) => o.id)).toEqual(["payback-ring"]);
+    expect((g.obstacles[0].left + g.obstacles[0].right) / 2).toBeCloseTo(g.track.markerX as number, 9);
     const none = computeEvCostGeometry({ ...base, annualFuelSavingsUsd: -1, paybackMonths: null }, false);
     expect(none.track.markerX).toBeNull();
     expect(none.badge.pointerX).toBeNull();
@@ -743,6 +803,8 @@ describe("EvChargerComparisonChart geometry", () => {
     const immediate = computeEvCostGeometry({ ...base, netInstallCostUsd: 0, paybackMonths: 1 }, false);
     expect(immediate.track.recoverWidth).toBe(0);
     expect(immediate.badge.pointerX).toBeNull();
+    expect(immediate.track.markerX).toBeNull();
+    expect(immediate.obstacles).toEqual([]);
     // 5-year EV bar stacks fuel + charger and both rows share one dollar scale
     const fuel = g.layout.rects.find((r) => r.id === "y5-ev-seg-0");
     const charger = g.layout.rects.find((r) => r.id === "y5-ev-seg-1");
@@ -772,6 +834,9 @@ describe("EvChargerComparisonChart geometry", () => {
         expectLabelsContained(g.labels, g.width, g.height, where);
         expectNoLabelOverlap(g.labels, where);
         expectUniqueIds(g.labels, where);
+        expectLabelsClearOfObstacles(g.labels, g.obstacles, g.width, g.height, where);
+        expect(g.obstacles.length, where).toBe(g.track.markerX === null ? 0 : 1);
+        expect(g.track.markerX !== null, where).toBe(g.timeline.status === "within");
         expect(g.badge.x, where).toBeGreaterThanOrEqual(0);
         expect(g.badge.x + g.badge.width, where).toBeLessThanOrEqual(g.width);
         expect(g.badge.y + g.badge.height, where).toBeLessThanOrEqual(g.track.y);
@@ -976,6 +1041,36 @@ describe("BatteryBackupVisual geometry", () => {
       for (const gauge of stack.gauges) for (const fill of gauge.fills) expect(fill.width).toBe(0);
       expectLabelsContained(stack.labels, stack.width, stack.height, `empty stack compact=${compact}`);
       expectNoLabelOverlap(stack.labels, `empty stack compact=${compact}`);
+      // With 0 loads the 36 h target pins to the right edge, directly under the "target 36.0 h" header text
+      expect(stack.obstacles).toHaveLength(1);
+      expect(stack.obstacles[0].right).toBeGreaterThan(stack.width - 12);
+      expectLabelsClearOfObstacles(stack.labels, stack.obstacles, stack.width, stack.height, `empty stack compact=${compact}`);
+    }
+  });
+
+  it("keeps the autonomy target pointer below its header text and above the hour ticks", () => {
+    // Regression: default critical loads, no paired solar, 1.5 days — the pointer sat on "43.6 h battery-only · target 36.0 h"
+    const r = calculateBatterySizing({ ...BATTERY_BASE, pairedSolarKw: 0, autonomyDays: 1.5 });
+    for (const compact of [true, false]) {
+      const stack = computeBatteryStackGeometry(batteryStackInputFromResult(r, 90, 90), compact);
+      const where = `no-solar 1.5d compact=${compact}`;
+      const gauge = stack.gauges.find((g) => g.id === "autonomy")!;
+      const marker = stack.obstacles[0];
+      expect(stack.labels.find((l) => l.id === "autonomy-value")?.text, where).toMatch(/^\d+\.\d h battery-only · target 36\.0 h$/);
+      // The obstacle is exactly the painted pointer + line: 7 above the bar to 2 below it, centred on the target
+      expect(marker.top, where).toBe(gauge.y - GAUGE_MARKER_RISE);
+      expect(marker.bottom, where).toBe(gauge.y + gauge.height + GAUGE_MARKER_DROP);
+      expect((marker.left + marker.right) / 2, where).toBeCloseTo(gauge.markerX as number, 9);
+      // …and it is horizontally underneath the header value text, which is what made the old layout collide
+      const value = labelLineBox(stack.labels.find((l) => l.id === "autonomy-value")!);
+      expect(marker.right, where).toBeGreaterThan(value.left);
+      expect(marker.left, where).toBeLessThan(value.right);
+      // At least 1px of clear air between the header's line box and the pointer, and between the line and the ticks
+      expect(marker.top - value.bottom, where).toBeGreaterThanOrEqual(1);
+      for (const tick of stack.labels.filter((l) => l.id.startsWith("autonomy-tick-"))) {
+        expect(labelLineBox(tick).top - marker.bottom, where).toBeGreaterThanOrEqual(1);
+      }
+      expectLabelsClearOfObstacles(stack.labels, stack.obstacles, stack.width, stack.height, where);
     }
   });
 
@@ -1005,6 +1100,9 @@ describe("BatteryBackupVisual geometry", () => {
         expectLabelsContained(stack.labels, stack.width, stack.height, where);
         expectNoLabelOverlap(stack.labels, where);
         expectUniqueIds(stack.labels, where);
+        // The autonomy target pointer + line must not touch the header above it or the hour ticks below it
+        expectLabelsClearOfObstacles(stack.labels, stack.obstacles, stack.width, stack.height, where);
+        must(stack.obstacles.length === 1 && stack.obstacles[0].id === "autonomy-target", where, "target marker obstacle missing");
         must(stack.cells.length === Math.min(24, Math.max(1, r.recommendedUnitCount)), where, "cell count");
         for (const cell of stack.cells) {
           must(cell.x >= 0 && cell.x + cell.width <= stack.width + EPS, where, "cell clipped");
@@ -1042,6 +1140,7 @@ describe("BatteryBackupVisual geometry", () => {
         const where = `extreme ${i} compact=${compact}`;
         expectLabelsContained(stack.labels, stack.width, stack.height, where);
         expectNoLabelOverlap(stack.labels, where);
+        expectLabelsClearOfObstacles(stack.labels, stack.obstacles, stack.width, stack.height, where);
         expect(stack.cells.length, where).toBeLessThanOrEqual(24);
         for (const cell of stack.cells) expect(cell.x + cell.width, where).toBeLessThanOrEqual(stack.width + EPS);
         for (const gauge of stack.gauges) {

@@ -55,7 +55,7 @@ function PaybackSvg({ input, selectedYear, onSelect, compact }: PaybackSvgProps)
         input,
         g.breakEven.status,
         g.breakEven.year,
-      )} Year ${HP_CHART_HORIZON_YEARS} totals: heat pump ${fmtUsdFull(last.heatPumpUsd)}, ${meta.name.toLowerCase()} ${fmtUsdFull(last.baselineUsd)}.`}
+      )} ${input.netUpgradeCostUsd > 0 ? `Net install after rebates ${fmtUsdFull(input.netUpgradeCostUsd)}. ` : ""}Year ${HP_CHART_HORIZON_YEARS} totals: heat pump ${fmtUsdFull(last.heatPumpUsd)}, ${meta.name.toLowerCase()} ${fmtUsdFull(last.baselineUsd)}.`}
       data-chart="heat-pump-payback"
       data-break-even={g.breakEven.status}
       className="h-auto w-full select-none"
@@ -97,11 +97,16 @@ function PaybackSvg({ input, selectedYear, onSelect, compact }: PaybackSvgProps)
       <circle cx={g.endPoints.baseline.x} cy={g.endPoints.baseline.y} r="3.5" fill={baselineStroke} stroke="#FFFFFF" strokeWidth="1.5" />
       <circle cx={g.endPoints.heatPump.x} cy={g.endPoints.heatPump.y} r="3.5" fill={CHART_EMERALD} stroke="#FFFFFF" strokeWidth="1.5" />
 
+      {g.startPoint && (
+        <circle data-marker="net-install" cx={g.startPoint.x} cy={g.startPoint.y} r="4" fill="#FFFFFF" stroke={CHART_AMBER_DEEP} strokeWidth="2" />
+      )}
       {g.marker && (
         <g data-marker="break-even">
           <line x1={g.marker.x} x2={g.marker.x} y1={g.badge.y + g.badge.height} y2={plot.bottom} stroke={CHART_AMBER} strokeWidth="1.25" strokeDasharray="3 3" />
-          <circle cx={g.marker.x} cy={g.marker.y} r="7.5" fill="#FFFFFF" stroke={CHART_AMBER} strokeWidth="1.25" />
-          <circle cx={g.marker.x} cy={g.marker.y} r="4" fill={CHART_AMBER} />
+          <g data-obstacle="break-even-ring">
+            <circle cx={g.marker.x} cy={g.marker.y} r="7.5" fill="#FFFFFF" stroke={CHART_AMBER} strokeWidth="1.25" />
+            <circle cx={g.marker.x} cy={g.marker.y} r="4" fill={CHART_AMBER} />
+          </g>
         </g>
       )}
       {g.badge.pointerX !== null && (
@@ -233,6 +238,12 @@ export function HeatPumpPaybackChart({ result }: { result: HeatPumpComparisonRes
           <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#d97706] ring-2 ring-[#d97706]/25" />
           Break-even
         </li>
+        {input.netUpgradeCostUsd > 0 && (
+          <li className="inline-flex items-center gap-1.5" data-testid="heat-pump-net-install">
+            <span aria-hidden="true" className="h-2 w-2 rounded-full border-2 border-[#b45309] bg-white" />
+            Net install {fmtUsdFull(input.netUpgradeCostUsd)} (day 0)
+          </li>
+        )}
       </ul>
 
       <div className="mt-2 sm:hidden">
@@ -275,14 +286,14 @@ export function HeatPumpPaybackChart({ result }: { result: HeatPumpComparisonRes
         <div className="bg-[#f7f5f0] px-3 py-2.5">
           <dt className="text-[11px] leading-snug text-[#646e7d]">Simple payback (flat prices)</dt>
           <dd className="mt-0.5 font-mono-num text-sm font-bold text-[#14181f]">
-            {simplePayback === null ? "None" : simplePayback === 0 ? "Immediate" : `${simplePayback} yrs`}
+            {simplePayback === null ? "None" : g.breakEven.status === "immediate" ? "Immediate" : `${simplePayback} yrs`}
           </dd>
         </div>
       </dl>
       <p className="mt-2 text-xs leading-relaxed text-[#47505e]" data-testid="heat-pump-break-even-note">
         {breakEvenSentence(input, g.breakEven.status, g.breakEven.year)}{" "}
         {escalationPullsCrossingEarlier
-          ? `The curves include 2.5%/yr energy escalation, so they cross a little before the ${simplePayback}-year simple payback at today’s prices.`
+          ? `The curves include 2.5%/yr energy escalation, so they cross earlier than the ${simplePayback}-year simple payback at today’s prices.`
           : null}
       </p>
 

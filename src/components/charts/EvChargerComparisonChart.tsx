@@ -43,7 +43,7 @@ function ChargeTimeSvg({ result, compact }: { result: EvChargerResult; compact: 
           <line x1={g.overnight.x} x2={g.overnight.x} y1={seg.top} y2={seg.bottom} stroke={CHART_AMBER} strokeWidth="1.5" strokeDasharray="3 3" />
         </g>
       ))}
-      <path d={`M${g.overnight.x - 4},${g.overnight.tickTop} l4,5 l4,-5 Z`} fill={CHART_AMBER} />
+      <path data-obstacle="overnight-pointer" d={`M${g.overnight.x - 4},${g.overnight.tickTop} l4,5 l4,-5 Z`} fill={CHART_AMBER} />
 
       {g.layout.rects.map((r) => (
         <rect key={r.id} x={r.x} y={r.y} width={r.width} height={r.height} rx="2" fill={r.fill} opacity={r.opacity} />
@@ -67,7 +67,7 @@ function CostSvg({ result, compact }: { result: EvChargerResult; compact: boolea
   const { track, timeline, totals } = g;
   const paybackPhrase =
     timeline.status === "within"
-      ? `Charger pays back in month ${timeline.markerMonth}.`
+      ? `Net charger install pays back in month ${timeline.markerMonth}.`
       : timeline.status === "immediate"
         ? "Rebates cover the install, so savings start on day one."
         : timeline.status === "beyond"
@@ -97,18 +97,20 @@ function CostSvg({ result, compact }: { result: EvChargerResult; compact: boolea
       {track.ticks.map((tick) => (
         <line key={tick.month} x1={tick.x} x2={tick.x} y1={track.y + track.height} y2={track.y + track.height + 4} stroke={CHART_MUTED} strokeWidth="1" />
       ))}
-      {track.markerX !== null && timeline.status !== "immediate" && (
+      <line x1={track.x} x2={track.x + track.width} y1={track.y + track.height} y2={track.y + track.height} stroke={CHART_GRID} strokeWidth="1" shapeRendering="crispEdges" />
+      {track.markerX !== null && (
         <g data-marker="payback">
           <line x1={track.markerX} x2={track.markerX} y1={g.badge.y + g.badge.height} y2={track.y + track.height} stroke={CHART_INK} strokeWidth="1.25" />
-          <circle cx={track.markerX} cy={track.y + track.height / 2} r="6" fill="#FFFFFF" stroke={CHART_INK} strokeWidth="1.5" />
-          <circle cx={track.markerX} cy={track.y + track.height / 2} r="2.75" fill={CHART_INK} />
+          <g data-obstacle="payback-ring">
+            <circle cx={track.markerX} cy={track.y + track.height / 2} r="6" fill="#FFFFFF" stroke={CHART_INK} strokeWidth="1.5" />
+            <circle cx={track.markerX} cy={track.y + track.height / 2} r="2.75" fill={CHART_INK} />
+          </g>
         </g>
       )}
       {g.badge.pointerX !== null && (
         <path d={`M${g.badge.pointerX - 5},${g.badge.y + g.badge.height - 0.5} l5,5.5 l5,-5.5 Z`} fill={g.badge.fill} />
       )}
       <rect x={g.badge.x} y={g.badge.y} width={g.badge.width} height={g.badge.height} rx="4" fill={g.badge.fill} />
-      <line x1={track.x} x2={track.x + track.width} y1={track.y + track.height} y2={track.y + track.height} stroke={CHART_GRID} strokeWidth="1" shapeRendering="crispEdges" />
       <SvgLabelLayer labels={g.labels} />
     </svg>
   );

@@ -76,6 +76,20 @@ export function labelBox(label: SvgLabel): Box {
   };
 }
 
+/**
+ * The label's full font line box (ascent + descent, not just the ink). Browsers report this from
+ * `getBBox()`, so use it when keeping text clear of a non-text mark such as a pointer or marker ring.
+ */
+export function labelLineBox(label: SvgLabel): Box {
+  const box = labelBox(label);
+  return { ...box, top: label.y - label.fontSize * 1.05, bottom: label.y + label.fontSize * 0.35 };
+}
+
+/** A non-text mark (marker ring, pointer, limit tick) that no label may touch. */
+export interface Obstacle extends Box {
+  id: string;
+}
+
 export function boxesOverlap(a: Box, b: Box, gap = 0): boolean {
   return a.left < b.right + gap && b.left < a.right + gap && a.top < b.bottom + gap && b.top < a.bottom + gap;
 }

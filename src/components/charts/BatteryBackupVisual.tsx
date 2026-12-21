@@ -8,6 +8,8 @@ import {
   computeBatteryLoadPanelGeometry,
   computeBatteryStackGeometry,
   fmtAutonomy,
+  GAUGE_MARKER_DROP,
+  GAUGE_MARKER_RISE,
   type BatteryStackInput,
 } from "./battery-backup-geometry";
 import { CHART_EMERALD, CHART_INK, CHART_MUTED, CHART_STEEL, CHART_TRACK, roundTo } from "./svg-labels";
@@ -101,10 +103,10 @@ function StackSvg({ input, compact }: { input: BatteryStackInput; compact: boole
             <rect key={fill.id} data-fill={fill.id} x={fill.x} y={gauge.y} width={fill.width} height={gauge.height} rx="3" fill={fill.fill} opacity={fill.opacity} />
           ))}
           {gauge.markerX !== null && (
-            <>
-              <line x1={gauge.markerX} x2={gauge.markerX} y1={gauge.y - 3} y2={gauge.y + gauge.height + 3} stroke={CHART_INK} strokeWidth="2" />
-              <path d={`M${gauge.markerX - 4},${gauge.y - 7} l4,5 l4,-5 Z`} fill={CHART_INK} />
-            </>
+            <g data-obstacle="autonomy-target">
+              <line x1={gauge.markerX} x2={gauge.markerX} y1={gauge.y - 3} y2={gauge.y + gauge.height + GAUGE_MARKER_DROP} stroke={CHART_INK} strokeWidth="2" />
+              <path d={`M${gauge.markerX - 4},${gauge.y - GAUGE_MARKER_RISE} l4,5 l4,-5 Z`} fill={CHART_INK} />
+            </g>
           )}
         </g>
       ))}

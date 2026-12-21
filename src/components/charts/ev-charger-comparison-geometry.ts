@@ -14,6 +14,7 @@ import {
   nonNegative,
   roundTo,
   type BarLayout,
+  type Obstacle,
   type SvgLabel,
 } from "./svg-labels";
 
@@ -93,12 +94,16 @@ export function computeEvChargeTimes(input: EvChargeTimeInput): EvChargeTimes {
   return { level1MilesPerHour: roundTo(level1MphRaw, 1), level2MilesPerHour: level2Mph, daily, refill };
 }
 
+/**
+ * Feasibility is judged on the same 0.1 h figure the label prints, so a bar can never read
+ * "10.0 h" and "2 nights" at once.
+ */
 export function fitsOvernight(hours: number): boolean {
-  return hours <= OVERNIGHT_WINDOW_HOURS;
+  return roundTo(nonNegative(hours), 1) <= OVERNIGHT_WINDOW_HOURS;
 }
 
 export function nightsNeeded(hours: number): number {
-  return Math.max(1, Math.ceil(nonNegative(hours) / OVERNIGHT_WINDOW_HOURS - 1e-9));
+  return Math.max(1, Math.ceil(roundTo(nonNegative(hours), 1) / OVERNIGHT_WINDOW_HOURS - 1e-9));
 }
 
 export function fmtChargeHours(hours: number): string {
@@ -132,6 +137,8 @@ export interface EvChargeTimeGeometry {
   overnight: { x0: number; x: number; segments: Array<{ top: number; bottom: number }>; tickTop: number };
   /** Portions of each bar that run past the overnight window (painted lighter). */
   overflowRects: Array<{ id: string; x: number; y: number; width: number; height: number }>;
+  /** Non-text marks every label must stay clear of. */
+  obstacles: Obstacle[];
   labels: SvgLabel[];
   xOf: (hours: number) => number;
 }
@@ -145,7 +152,7 @@ export function computeEvChargeTimeGeometry(input: EvChargeTimeInput, compact: b
   const maxHours = Math.max(times.daily.level1Hours, times.daily.level2Hours, times.refill.level1Hours, times.refill.level2Hours);
   const axisDef = hoursAxis(maxHours, compact ? 4 : 6);
   const barHeight = compact ? 12 : 14;
-  const top = compact ? 22 : 24;
+  const top = compact ? 24 : 26;
 
   const row = (id: string, label: string, hours: number, fill: string) => ({
     id,
@@ -222,8 +229,9 @@ export function computeEvChargeTimeGeometry(input: EvChargeTimeInput, compact: b
     });
   });
 
+  const rowHours = [times.daily.level1Hours, times.daily.level2Hours, times.refill.level1Hours, times.refill.level2Hours];
   const overflowRects = layout.rows
-    .filter((r) => r.barEndX > overnightX + 0.5)
+    .filter((r, i) => rowHours[i] > 0 && !fitsOvernight(rowHours[i]) && r.barEndX > overnightX)
     .map((r) => ({
       id: `${r.id}-overflow`,
       x: overnightX,
@@ -245,6 +253,9 @@ export function computeEvChargeTimeGeometry(input: EvChargeTimeInput, compact: b
       tickTop: headerFontSize + 7,
     },
     overflowRects,
+    obstacles: [
+      { id: "overnight-pointer", left: overnightX - 4, right: overnightX + 4, top: headerFontSize + 7, bottom: headerFontSize + 12 },
+    ],
     labels,
     xOf,
   };
@@ -307,14 +318,14 @@ export interface EvPaybackTimeline {
   status: EvPaybackStatus;
   horizonMonths: number;
   tickEveryMonths: number;
-  /** Month the marker sits at (pinned to the horizon when the payback runs past it). */
+  /** Month the marker sits at; null when there is no payback to mark inside the horizon. */
   markerMonth: number | null;
   badgeText: string;
 }
 
 export function computeEvPaybackTimeline(input: EvCostInput): EvPaybackTimeline {
   const months = input.paybackMonths;
-  if (months === null || !Number.isFinite(months) || !(input.annualFuelSavingsUsd > 0)) {
+  if (months === null || !Number.isFinite(months) || !(input.annualFuelSavingsUsd > 0) || !Number.isFinite(input.netInstallCostUsd)) {
     return { status: "none", horizonMonths: 60, tickEveryMonths: 12, markerMonth: null, badgeText: "NO FUEL SAVINGS · NO PAYBACK" };
   }
   if (!(input.netInstallCostUsd > 0)) {
@@ -326,7 +337,8 @@ export function computeEvPaybackTimeline(input: EvCostInput): EvPaybackTimeline 
       status: "beyond",
       horizonMonths: PAYBACK_MAX_HORIZON_MONTHS,
       tickEveryMonths: 36,
-      markerMonth: PAYBACK_MAX_HORIZON_MONTHS,
+      // No marker: a ring pinned at year 15 would read as "pays back in year 15".
+      markerMonth: null,
       badgeText: "NO PAYBACK WITHIN 15 YR",
     };
   }
@@ -357,10 +369,14 @@ export interface EvCostGeometry {
     ticks: Array<{ month: number; x: number }>;
   };
   badge: { x: number; y: number; width: number; height: number; fill: string; pointerX: number | null };
+  /** Non-text marks every label must stay clear of. */
+  obstacles: Obstacle[];
   labels: SvgLabel[];
 }
 
 const BADGE_LETTER_SPACING_EM = 0.04;
+/** Payback ring: r 6 plus half its 1.5 stroke. */
+const PAYBACK_RING_HALF = 6.8;
 
 export function computeEvCostGeometry(input: EvCostInput, compact: boolean): EvCostGeometry {
   const width = compact ? 350 : 640;
@@ -477,8 +493,9 @@ export function computeEvCostGeometry(input: EvCostInput, compact: boolean): EvC
     });
   });
 
-  const recoverWidth =
-    timeline.status === "none" ? 0 : timeline.status === "immediate" ? 0 : (markerX as number) - trackX;
+  // Amber = still recovering the install: up to the marker, or the whole track when it never pays back in time.
+  const recoverWidth = timeline.status === "beyond" ? trackW : timeline.status === "within" ? (markerX as number) - trackX : 0;
+  const showMarker = timeline.status === "within" && markerX !== null;
 
   return {
     width,
@@ -486,14 +503,23 @@ export function computeEvCostGeometry(input: EvCostInput, compact: boolean): EvC
     totals,
     timeline,
     layout,
-    track: { x: trackX, y: trackY, width: trackW, height: trackH, recoverWidth, markerX, ticks },
+    track: { x: trackX, y: trackY, width: trackW, height: trackH, recoverWidth, markerX: showMarker ? markerX : null, ticks },
+    obstacles: showMarker
+      ? [{
+          id: "payback-ring",
+          left: (markerX as number) - PAYBACK_RING_HALF,
+          right: (markerX as number) + PAYBACK_RING_HALF,
+          top: trackY + trackH / 2 - PAYBACK_RING_HALF,
+          bottom: trackY + trackH / 2 + PAYBACK_RING_HALF,
+        }]
+      : [],
     badge: {
       x: badgeX,
       y: badgeY,
       width: badgeW,
       height: badgeH,
       fill: badgeFill,
-      pointerX: markerX !== null && timeline.status !== "immediate" ? clampNumber(markerX, badgeX + 8, badgeX + badgeW - 8) : null,
+      pointerX: showMarker ? clampNumber(markerX as number, badgeX + 8, badgeX + badgeW - 8) : null,
     },
     labels,
   };

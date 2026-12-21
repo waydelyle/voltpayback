@@ -12,6 +12,7 @@ import {
   nonNegative,
   roundTo,
   type BarLayout,
+  type Obstacle,
   type SvgLabel,
 } from "./svg-labels";
 
@@ -311,6 +312,11 @@ export interface GaugeBar {
   markerX: number | null;
 }
 
+/** Target marker: a pointer that starts this far above its gauge bar and a line that runs this far below it. */
+export const GAUGE_MARKER_RISE = 7;
+export const GAUGE_MARKER_DROP = 2;
+const GAUGE_MARKER_HALF_WIDTH = 4.5;
+
 export interface BatteryStackGeometry {
   width: number;
   height: number;
@@ -322,6 +328,8 @@ export interface BatteryStackGeometry {
   autonomyTicks: Array<{ hours: number; x: number }>;
   autonomyAxisMax: number;
   autonomyTickBaseY: number;
+  /** Non-text marks every label must stay clear of. */
+  obstacles: Obstacle[];
   labels: SvgLabel[];
 }
 
@@ -415,7 +423,9 @@ export function computeBatteryStackGeometry(input: BatteryStackInput, compact: b
       : `target ${fmtAutonomy(a.targetHours)}`,
     cursor + headerFontSize,
   );
-  cursor += headerLine + 2;
+  // This gauge carries a target pointer above the bar, so it sits lower than the others: the pointer's
+  // top must clear the header's full line box (descenders included), not just its baseline.
+  cursor += headerLine + 2 + (compact ? 5 : 5.5);
   const batteryOnlyW = xOfHours(a.batteryOnlyHours) - padX;
   const assistedW = Math.max(0, xOfHours(assistedForAxis) - padX - batteryOnlyW);
   gauges.push({
@@ -432,6 +442,16 @@ export function computeBatteryStackGeometry(input: BatteryStackInput, compact: b
     ],
     markerX: a.targetHours > 0 ? xOfHours(a.targetHours) : null,
   });
+  const obstacles: Obstacle[] =
+    a.targetHours > 0
+      ? [{
+          id: "autonomy-target",
+          left: xOfHours(a.targetHours) - GAUGE_MARKER_HALF_WIDTH,
+          right: xOfHours(a.targetHours) + GAUGE_MARKER_HALF_WIDTH,
+          top: cursor - GAUGE_MARKER_RISE,
+          bottom: cursor + barH + GAUGE_MARKER_DROP,
+        }]
+      : [];
   cursor += barH;
   const autonomyTicks: Array<{ hours: number; x: number }> = [];
   for (let h = 0; h <= autonomyAxisMax + autonomyStep / 2; h += autonomyStep) autonomyTicks.push({ hours: h, x: xOfHours(h) });
@@ -444,13 +464,13 @@ export function computeBatteryStackGeometry(input: BatteryStackInput, compact: b
       id: `autonomy-tick-${tick.hours}`,
       text: `${tick.hours}h`,
       x: tick.x,
-      y: cursor + 4 + tickFont,
+      y: cursor + 5 + tickFont,
       anchor: isFirst ? "start" : isLast ? "end" : "middle",
       fontSize: tickFont,
       fill: CHART_MUTED,
     });
   });
-  cursor += 4 + tickFont + sectionGap;
+  cursor += 5 + tickFont + sectionGap;
 
   // 4) Peak surge + 5) continuous power headroom
   const power = (id: string, title: string, demandKw: number, capacityKw: number, headroomKw: number) => {
@@ -489,6 +509,7 @@ export function computeBatteryStackGeometry(input: BatteryStackInput, compact: b
     autonomyTicks,
     autonomyAxisMax,
     autonomyTickBaseY,
+    obstacles,
     labels,
   };
 }

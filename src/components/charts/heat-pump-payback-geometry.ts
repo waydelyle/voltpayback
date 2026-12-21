@@ -15,6 +15,7 @@ import {
   niceStep,
   nonNegative,
   type BarLayout,
+  type Obstacle,
   type SvgLabel,
 } from "./svg-labels";
 
@@ -155,6 +156,10 @@ export interface HeatPumpPaybackGeometry {
   /** x where the tint flips from "still recovering" to "ahead"; plot.left = all ahead, plot.right = all behind. */
   splitX: number;
   marker: { x: number; y: number } | null;
+  /** Heat-pump curve start (the net install outlay); null when there is nothing to recover. */
+  startPoint: { x: number; y: number } | null;
+  /** Non-text marks every label must stay clear of. */
+  obstacles: Obstacle[];
   badge: { x: number; y: number; width: number; height: number; fill: string; textFill: string; pointerX: number | null };
   endPoints: { heatPump: { x: number; y: number }; baseline: { x: number; y: number } };
   selected: { year: number; x: number; heatPumpY: number; baselineY: number; heatPumpUsd: number; baselineUsd: number };
@@ -165,6 +170,8 @@ export interface HeatPumpPaybackGeometry {
 }
 
 const BADGE_LETTER_SPACING_EM = 0.04;
+/** Break-even ring: r 7.5 plus half its 1.25 stroke. */
+export const MARKER_RING_HALF = 8.2;
 
 export function computeHeatPumpPaybackGeometry(
   input: HeatPumpPaybackChartInput,
@@ -174,7 +181,7 @@ export function computeHeatPumpPaybackGeometry(
   const width = compact ? 350 : 640;
   const height = compact ? 268 : 322;
   const pad = compact
-    ? { top: 40, right: 74, bottom: 30, left: 50 }
+    ? { top: 40, right: 78, bottom: 30, left: 50 }
     : { top: 44, right: 90, bottom: 36, left: 58 };
   const fontSize = compact ? 10.5 : 12;
   const endFontSize = compact ? 10 : 11.5;
@@ -223,7 +230,8 @@ export function computeHeatPumpPaybackGeometry(
     labels.push({
       id: `y-${i}`,
       text: fmtUsdAxis(tick.value),
-      x: plot.left - 8,
+      // 10px clears the break-even ring (r 7.5 + stroke) when the curves cross right at year 0.
+      x: plot.left - 10,
       y: tick.y + fontSize * 0.36,
       anchor: "end",
       fontSize,
@@ -237,7 +245,8 @@ export function computeHeatPumpPaybackGeometry(
       id: `x-${tick.year}`,
       text: compact && !edge ? String(tick.year) : `Yr ${tick.year}`,
       x: tick.x,
-      y: plot.bottom + 4 + fontSize + 3,
+      // +5 keeps the tick row's line box below a break-even ring sitting on the x-axis.
+      y: plot.bottom + 4 + fontSize + 5,
       anchor: tick.year === 0 ? "start" : "middle",
       fontSize,
       fill: CHART_MUTED,
@@ -245,7 +254,7 @@ export function computeHeatPumpPaybackGeometry(
   });
 
   // Year-15 totals in the right gutter, nudged apart when the curves finish close together.
-  const endX = plot.right + 8;
+  const endX = plot.right + 12;
   // 1.4em keeps the two line boxes (not just the ink) apart in every browser's font metrics.
   const endGap = endFontSize * 1.4;
   const minEndY = plot.top + endFontSize;
@@ -291,27 +300,10 @@ export function computeHeatPumpPaybackGeometry(
     weight: 700,
   });
 
-  // Day-0 net install annotation. Both curves only ever rise, so across the label's width the heat-pump
-  // line is highest at the label's right edge and the furnace line is too: sit just below the heat-pump
-  // start when the furnace curve leaves room there, otherwise float just above the heat-pump line.
+  // Day-0 net install: a dot on the heat-pump curve's start. Its dollar value is printed in the card's
+  // legend rather than inside the plot, where it would have to dodge both curves and the marker.
   const net = series[0].heatPumpUsd;
-  if (net > 0) {
-    const text = `Net install ${fmtUsdCompact(net)}`;
-    const x0 = plot.left + 8;
-    const x1 = x0 + estimateTextWidth(text, fontSize);
-    const valueAtX = (x: number, pick: (p: CumulativeCostPoint) => number) => {
-      const year = clampNumber(((x - plot.left) / plotW) * HP_CHART_HORIZON_YEARS, 0, HP_CHART_HORIZON_YEARS);
-      const i = Math.min(HP_CHART_HORIZON_YEARS - 1, Math.floor(year));
-      return pick(series[i]) + (pick(series[i + 1]) - pick(series[i])) * (year - i);
-    };
-    const ascent = fontSize * 0.82;
-    const descent = fontSize * 0.26;
-    const below = yOf(net) + 5 + ascent;
-    const belowLimit = Math.min(plot.bottom - 3, yOf(valueAtX(x1, (p) => p.baselineUsd)) - 5);
-    const above = yOf(valueAtX(x1, (p) => p.heatPumpUsd)) - 6 - descent;
-    const y = below + descent <= belowLimit ? below : clampNumber(above, plot.top + 2 + ascent, plot.bottom - 3 - descent);
-    labels.push({ id: "net-install", text, x: x0, y, anchor: "start", fontSize, fill: CHART_AMBER_DEEP, weight: 600, halo: true });
-  }
+  const startPoint = net > 0 ? { x: xOf(0), y: yOf(net) } : null;
 
   // Status badge above the plot, centred on the crossing when there is one.
   const badgeText = breakEvenBadgeText(breakEven);
@@ -354,6 +346,10 @@ export function computeHeatPumpPaybackGeometry(
     gapAreaPath,
     splitX,
     marker,
+    startPoint,
+    obstacles: marker
+      ? [{ id: "break-even-ring", left: marker.x - MARKER_RING_HALF, right: marker.x + MARKER_RING_HALF, top: marker.y - MARKER_RING_HALF, bottom: marker.y + MARKER_RING_HALF }]
+      : [],
     badge: {
       x: badgeX,
       y: badgeY,
